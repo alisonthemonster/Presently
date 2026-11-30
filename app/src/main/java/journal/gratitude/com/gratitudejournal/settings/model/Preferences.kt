@@ -1,5 +1,10 @@
 package journal.gratitude.com.gratitudejournal.settings.model
 
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+
 const val BACKUP_TOKEN = "dropbox_pref"
 const val ACCESS_TOKEN = "access-token"
 const val BACKUP_CADENCE = "dropbox_cadence"
@@ -25,3 +30,24 @@ const val ONE_TIME_EXPORT_PREF = "one_time_export"
 const val IMPORT_PREF = "import_entries"
 const val ERASE_ALL_PREF = "erase_all_entries"
 const val ANALYTICS_OPT_IN_PREF = "analytics_opt_out"
+
+object PreferenceKey {
+    val THEME_PREF = stringPreferencesKey("current_theme")
+    val FINGERPRINT = booleanPreferencesKey("fingerprint_lock")
+    val ON_PAUSE_TIME = longPreferencesKey("last_destroy_time")
+    val FIRST_DAY_OF_WEEK = stringPreferencesKey("first_day_of_week")
+    val SHOW_QUOTE = booleanPreferencesKey("show_quote")
+    val BACKUP_CADENCE = stringPreferencesKey("dropbox_cadence")
+    val APP_LANGUAGE = stringPreferencesKey("app_language")
+    val NOTIFS = booleanPreferencesKey("notif_parent")
+    val NOTIF_PREF_TIME = stringPreferencesKey("pref_time")
+    val REMINDER_ONBOARDING_SEEN = booleanPreferencesKey("reminder_onboarding_seen")
+    val NOTIFICATION_PERMISSION_REQUESTED =
+        booleanPreferencesKey("notification_permission_requested")
+    val LINES_PER_ENTRY_IN_TIMELINE = intPreferencesKey("lines_per_entry_in_timeline")
+    val DAY_OF_WEEK = booleanPreferencesKey("day_of_week")
+    val TIMELINE_FONT_SCALE = intPreferencesKey("timeline_font_scale")
+    val ACCESS_TOKEN = stringPreferencesKey("access-token")
+    val BACKUP_TOKEN = booleanPreferencesKey("dropbox_pref")
+    val ANALYTICS_OPT_IN_PREF = booleanPreferencesKey("analytics_opt_out")
+}

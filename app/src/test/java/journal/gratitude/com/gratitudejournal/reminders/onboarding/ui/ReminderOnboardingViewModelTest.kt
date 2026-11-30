@@ -447,7 +447,7 @@ class ReminderOnboardingViewModelTest {
         var notificationPermissionRequestedValue = false
 
         override fun getCurrentTheme(): String = "original"
-        override fun setTheme(themeName: String) = Unit
+        override suspend fun setTheme(themeName: String) = Unit
         override fun isBiometricsEnabled(): Boolean = false
         override fun shouldLockApp(): Boolean = false
         override fun setOnPauseTime() = Unit

@@ -63,7 +63,9 @@ import androidx.core.widget.doAfterTextChanged
 import journal.gratitude.com.gratitudejournal.R
 import journal.gratitude.com.gratitudejournal.ui.theme.LocalPresentlyTheme
 import journal.gratitude.com.gratitudejournal.ui.theme.PresentlyFontFamilies
+import journal.gratitude.com.gratitudejournal.ui.theme.PresentlyTheme
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.flow.StateFlow
@@ -432,6 +434,33 @@ private fun QuoteText(
                 onClick = {},
                 onLongClick = onLongClick
             )
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun EntryScreenPreview() {
+    PresentlyTheme {
+        EntryScreenContent(
+            state = EntryUiState(
+                date = LocalDate.now(),
+                entryContent = "I am grateful for a warm cup of coffee and morning sunshine.",
+                isNewEntry = true,
+                numberExistingEntries = 5,
+                hint = "What are you grateful for today?",
+                quote = "\"Gratitude turns what we have into enough.\"\n— Aesop",
+                showQuote = true,
+                promptNumber = 0,
+                promptsList = listOf("What made you smile today?"),
+                isLoading = false,
+                hasUnsavedChanges = false
+            ),
+            onPromptClick = {},
+            onShareClick = {},
+            onSaveClick = {},
+            onQuoteLongClick = {},
+            onTextChanged = {}
         )
     }
 }

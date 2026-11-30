@@ -43,7 +43,7 @@ class FakePresentlySettings @Inject constructor(): PresentlySettings {
         return "Original"
     }
 
-    override fun setTheme(themeName: String) {}
+    override suspend fun setTheme(themeName: String) {}
 
     override fun isBiometricsEnabled(): Boolean {
         return false

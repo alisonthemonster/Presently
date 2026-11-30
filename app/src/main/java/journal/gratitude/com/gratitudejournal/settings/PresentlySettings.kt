@@ -2,13 +2,36 @@ package journal.gratitude.com.gratitudejournal.settings
 
 import android.content.Context
 import com.dropbox.core.oauth.DbxCredential
+import kotlinx.coroutines.flow.Flow
 import java.time.LocalTime
 
 interface PresentlySettings {
 
+    val currentThemeFlow: Flow<String>
+
+    val showQuoteFlow: Flow<Boolean>
+
+    val linesPerEntryFlow: Flow<Int>
+
+    val showDayOfWeekFlow: Flow<Boolean>
+
+    val timelineFontScaleFlow: Flow<Int>
+
+    val firstDayOfWeekFlow: Flow<Int>
+
+    val biometricsEnabledFlow: Flow<Boolean>
+
+    val notificationsEnabledFlow: Flow<Boolean>
+
+    val notificationTimeFlow: Flow<LocalTime>
+
+    val automaticBackupCadenceFlow: Flow<BackupCadence>
+
+    val isOptedIntoAnalyticsFlow: Flow<Boolean>
+
     fun getCurrentTheme(): String
 
-    fun setTheme(themeName: String)
+    suspend fun setTheme(themeName: String)
 
     fun isBiometricsEnabled(): Boolean
 

@@ -304,7 +304,7 @@ private class TestAnalyticsLogger : AnalyticsLogger {
 
 private class TestPresentlySettings : PresentlySettings {
     override fun getCurrentTheme(): String = ""
-    override fun setTheme(themeName: String) = Unit
+    override suspend fun setTheme(themeName: String) = Unit
     override fun isBiometricsEnabled(): Boolean = false
     override fun shouldLockApp(): Boolean = false
     override fun setOnPauseTime() = Unit

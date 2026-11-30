@@ -110,7 +110,7 @@ class UploaderTest {
         }
         override fun setAccessToken(newToken: DbxCredential) = fail("Not needed in this test")
         override fun getCurrentTheme(): String = fail("Not needed in this test")
-        override fun setTheme(themeName: String) = fail("Not needed in this test")
+        override suspend fun setTheme(themeName: String) = fail("Not needed in this test")
         override fun isBiometricsEnabled(): Boolean = fail("Not needed in this test")
         override fun shouldLockApp(): Boolean = fail("Not needed in this test")
         override fun setOnPauseTime() = fail("Not needed in this test")
