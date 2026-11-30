@@ -22,6 +22,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.*
@@ -79,6 +81,7 @@ class SettingsFragment : PreferenceFragmentCompat(),
 
     @Inject lateinit var repository: EntryRepository
     @Inject lateinit var settings: PresentlySettings
+    @Inject lateinit var dataStore: DataStore<Preferences>
     @Inject lateinit var backupStatusStore: BackupStatusStore
     private val manualExportRecorder by lazy { ManualExportRecorder(backupStatusStore, analytics) }
     @Inject lateinit var analytics: AnalyticsLogger
@@ -122,6 +125,10 @@ class SettingsFragment : PreferenceFragmentCompat(),
             this
         ) { _, _ -> eraseAllEntries() }
 
+        // Route all XML preferences to DataStore instead of SharedPreferences
+        preferenceManager.preferenceDataStore = DataStorePreferenceDataStore(dataStore, lifecycleScope) { key ->
+            onSharedPreferenceChanged(null, key)
+        }
 
         setPreferencesFromResource(R.xml.preferences, rootKey)
 
@@ -179,7 +186,7 @@ class SettingsFragment : PreferenceFragmentCompat(),
         val cadencePref = (findPreference<Preference>(BACKUP_CADENCE) as ListPreference)
 
         dropbox?.setOnPreferenceClickListener {
-            val wantsToLogin = preferenceScreen.sharedPreferences?.getBoolean(BACKUP_TOKEN, false) ?: false
+            val wantsToLogin = findPreference<SwitchPreference>(BACKUP_TOKEN)?.isChecked ?: false
             if (!wantsToLogin) {
                 analytics.recordEvent(DROPBOX_DEAUTH)
                 lifecycleScope.launch {

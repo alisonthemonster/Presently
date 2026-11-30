@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -39,7 +41,6 @@ class TimelineViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val writtenDatesLiveData = repository.getWrittenDates()
-    private var latestEntries = emptyList<Entry>()
 
     private val _state = MutableStateFlow(TimelineUiState())
     val state = _state.asStateFlow()
@@ -51,10 +52,30 @@ class TimelineViewModel @Inject constructor(
     val effects = _effects.asSharedFlow()
 
     init {
+        // Combines database entries with reactive DataStore settings flows.
+        // Automatically re-emits whenever entries or settings change, eliminating manual refresh hooks.
         viewModelScope.launch {
-            repository.getEntriesFlow().collect { entries ->
-                latestEntries = entries
-                refreshTimelineRows()
+            combine(
+                repository.getEntriesFlow(),
+                settings.firstDayOfWeekFlow,
+                settings.showDayOfWeekFlow,
+                settings.linesPerEntryFlow,
+                settings.timelineFontScaleFlow
+            ) { entries, firstDay, showDayOfWeek, linesPerEntry, fontScale ->
+                val firstDayOfWeek = firstDay.toDayOfWeek()
+                val items = entries.toTimelineRowStates(
+                    showDayOfWeek = showDayOfWeek,
+                    linesPerEntry = linesPerEntry,
+                    fontScale = fontScale / 100f
+                )
+                firstDayOfWeek to items
+            }.collect { (firstDayOfWeek, items) ->
+                _state.update { current ->
+                    current.copy(
+                        firstDayOfWeek = firstDayOfWeek,
+                        items = items
+                    )
+                }
             }
         }
 
@@ -125,10 +146,6 @@ class TimelineViewModel @Inject constructor(
         }
     }
 
-    fun onScreenResumed() {
-        refreshTimelineRows()
-    }
-
     fun onReminderOnboardingResult(savedBrandNewFirstEntry: Boolean) {
         if (
             shouldShowReminderOnboarding(
@@ -147,17 +164,6 @@ class TimelineViewModel @Inject constructor(
 
     private fun emitEffect(effect: TimelineEffect) {
         _effects.tryEmit(effect)
-    }
-
-    private fun refreshTimelineRows() {
-        _state.value = _state.value.copy(
-            firstDayOfWeek = settings.getFirstDayOfWeek().toDayOfWeek(),
-            items = latestEntries.toTimelineRowStates(
-                showDayOfWeek = settings.shouldShowDayOfWeekInTimeline(),
-                linesPerEntry = settings.getLinesPerEntryInTimeline(),
-                fontScale = settings.getTimelineFontScale() / 100f
-            )
-        )
     }
 
     private fun Int.toDayOfWeek(): DayOfWeek {

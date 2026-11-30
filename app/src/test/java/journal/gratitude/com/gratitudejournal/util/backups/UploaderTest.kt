@@ -22,6 +22,8 @@ import journal.gratitude.com.gratitudejournal.settings.RealBackupStatusStore
 import journal.gratitude.com.gratitudejournal.util.backups.status.UploadFailure
 import journal.gratitude.com.gratitudejournal.util.backups.status.UploadFailureType
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import journal.gratitude.com.gratitudejournal.model.CloudUploadResult
 import journal.gratitude.com.gratitudejournal.model.Entry
 import journal.gratitude.com.gratitudejournal.model.UploadError
@@ -29,7 +31,6 @@ import journal.gratitude.com.gratitudejournal.model.UploadSuccess
 import journal.gratitude.com.gratitudejournal.repository.EntryRepository
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.CloudProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -104,6 +105,18 @@ class UploaderTest {
     private var wasAccessTokenCleared = false
 
     private val settings = object : PresentlySettings {
+        override val currentThemeFlow: Flow<String> = emptyFlow()
+        override val showQuoteFlow: Flow<Boolean> = emptyFlow()
+        override val linesPerEntryFlow: Flow<Int> = emptyFlow()
+        override val showDayOfWeekFlow: Flow<Boolean> = emptyFlow()
+        override val timelineFontScaleFlow: Flow<Int> = emptyFlow()
+        override val firstDayOfWeekFlow: Flow<Int> = emptyFlow()
+        override val biometricsEnabledFlow: Flow<Boolean> = emptyFlow()
+        override val notificationsEnabledFlow: Flow<Boolean> = emptyFlow()
+        override val notificationTimeFlow: Flow<LocalTime> = emptyFlow()
+        override val automaticBackupCadenceFlow: Flow<BackupCadence> = emptyFlow()
+        override val isOptedIntoAnalyticsFlow: Flow<Boolean> = emptyFlow()
+
         override fun getAccessToken(): DbxCredential? = null
         override fun clearAccessToken() {
             wasAccessTokenCleared = true

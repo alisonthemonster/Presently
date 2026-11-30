@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -303,6 +304,19 @@ private class TestAnalyticsLogger : AnalyticsLogger {
 }
 
 private class TestPresentlySettings : PresentlySettings {
+    val showQuoteMutableFlow = MutableStateFlow(true)
+    override val showQuoteFlow: Flow<Boolean> = showQuoteMutableFlow
+    override val currentThemeFlow: Flow<String> = MutableStateFlow("")
+    override val linesPerEntryFlow: Flow<Int> = MutableStateFlow(3)
+    override val showDayOfWeekFlow: Flow<Boolean> = MutableStateFlow(false)
+    override val timelineFontScaleFlow: Flow<Int> = MutableStateFlow(100)
+    override val firstDayOfWeekFlow: Flow<Int> = MutableStateFlow(1)
+    override val biometricsEnabledFlow: Flow<Boolean> = MutableStateFlow(false)
+    override val notificationsEnabledFlow: Flow<Boolean> = MutableStateFlow(false)
+    override val notificationTimeFlow: Flow<LocalTime> = MutableStateFlow(LocalTime.NOON)
+    override val automaticBackupCadenceFlow: Flow<BackupCadence> = MutableStateFlow(BackupCadence.DAILY)
+    override val isOptedIntoAnalyticsFlow: Flow<Boolean> = MutableStateFlow(true)
+
     override fun getCurrentTheme(): String = ""
     override suspend fun setTheme(themeName: String) = Unit
     override fun isBiometricsEnabled(): Boolean = false

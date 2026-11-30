@@ -51,3 +51,28 @@ object PreferenceKey {
     val BACKUP_TOKEN = booleanPreferencesKey("dropbox_pref")
     val ANALYTICS_OPT_IN_PREF = booleanPreferencesKey("analytics_opt_out")
 }
+
+/**
+ * Set of legacy SharedPreferences keys that belong to [journal.gratitude.com.gratitudejournal.settings.PresentlySettings].
+ * Passing these to [androidx.datastore.preferences.SharedPreferencesMigration] ensures that only
+ * user-facing settings are migrated and cleaned up, leaving other stores like [journal.gratitude.com.gratitudejournal.settings.RealBackupStatusStore] untouched.
+ */
+val SETTINGS_KEYS_TO_MIGRATE = setOf(
+    THEME_PREF,
+    FINGERPRINT,
+    ON_PAUSE_TIME,
+    FIRST_DAY_OF_WEEK,
+    SHOW_QUOTE,
+    BACKUP_CADENCE,
+    APP_LANGUAGE,
+    NOTIFS,
+    NOTIF_PREF_TIME,
+    REMINDER_ONBOARDING_SEEN,
+    NOTIFICATION_PERMISSION_REQUESTED,
+    LINES_PER_ENTRY_IN_TIMELINE,
+    DAY_OF_WEEK,
+    TIMELINE_FONT_SCALE,
+    ACCESS_TOKEN,
+    BACKUP_TOKEN,
+    ANALYTICS_OPT_IN_PREF
+)

@@ -9,6 +9,8 @@ import dagger.Binds
 import dagger.Module
 import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.LocalTime
 import java.util.*
 import javax.inject.Inject
@@ -38,6 +40,39 @@ class FakePresentlySettings @Inject constructor(): PresentlySettings {
     var notificationPermissionRequestedValue = false
     var accessTokenValue: DbxCredential? = null
     var cadenceValue = BackupCadence.DAILY
+
+    val themeFlow = MutableStateFlow("Original")
+    override val currentThemeFlow: Flow<String> = themeFlow
+
+    val showQuoteMutableFlow = MutableStateFlow(true)
+    override val showQuoteFlow: Flow<Boolean> = showQuoteMutableFlow
+
+    val linesPerEntryMutableFlow = MutableStateFlow(10)
+    override val linesPerEntryFlow: Flow<Int> = linesPerEntryMutableFlow
+
+    val showDayOfWeekMutableFlow = MutableStateFlow(false)
+    override val showDayOfWeekFlow: Flow<Boolean> = showDayOfWeekMutableFlow
+
+    val timelineFontScaleMutableFlow = MutableStateFlow(100)
+    override val timelineFontScaleFlow: Flow<Int> = timelineFontScaleMutableFlow
+
+    val firstDayOfWeekMutableFlow = MutableStateFlow(Calendar.MONDAY)
+    override val firstDayOfWeekFlow: Flow<Int> = firstDayOfWeekMutableFlow
+
+    val biometricsEnabledMutableFlow = MutableStateFlow(false)
+    override val biometricsEnabledFlow: Flow<Boolean> = biometricsEnabledMutableFlow
+
+    val notificationsEnabledMutableFlow = MutableStateFlow(false)
+    override val notificationsEnabledFlow: Flow<Boolean> = notificationsEnabledMutableFlow
+
+    val notificationTimeMutableFlow = MutableStateFlow(LocalTime.parse("21:00"))
+    override val notificationTimeFlow: Flow<LocalTime> = notificationTimeMutableFlow
+
+    val automaticBackupCadenceMutableFlow = MutableStateFlow(BackupCadence.DAILY)
+    override val automaticBackupCadenceFlow: Flow<BackupCadence> = automaticBackupCadenceMutableFlow
+
+    val isOptedIntoAnalyticsMutableFlow = MutableStateFlow(true)
+    override val isOptedIntoAnalyticsFlow: Flow<Boolean> = isOptedIntoAnalyticsMutableFlow
 
     override fun getCurrentTheme(): String {
         return "Original"

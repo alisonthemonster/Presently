@@ -1,34 +1,43 @@
 package journal.gratitude.com.gratitudejournal.settings
 
-import android.content.Context
-import android.content.SharedPreferences
-import androidx.test.core.app.ApplicationProvider
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
 import com.dropbox.core.oauth.DbxCredential
 import com.google.common.truth.Truth.assertThat
 import journal.gratitude.com.gratitudejournal.logging.AnalyticsLogger
-import journal.gratitude.com.gratitudejournal.settings.model.BACKUP_CADENCE
+import journal.gratitude.com.gratitudejournal.settings.model.PreferenceKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.junit.rules.TemporaryFolder
 
 /**
  * The dropbox_backup user property must follow every change to the Dropbox token, whichever
  * caller makes it (Settings, or the uploader after a revoked token).
  */
-@RunWith(RobolectricTestRunner::class)
 class DropboxBackupPropertyUpdatesTest {
 
-    private lateinit var prefs: SharedPreferences
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private lateinit var dataStore: DataStore<Preferences>
     private lateinit var settings: RealPresentlySettings
     private val analytics = RecordingAnalytics()
 
     @Before
     fun setUp() {
-        prefs = ApplicationProvider.getApplicationContext<Context>()
-            .getSharedPreferences("property-updates-test", Context.MODE_PRIVATE)
-        prefs.edit().clear().commit()
-        settings = RealPresentlySettings(prefs, analytics)
+        val testFile = tempFolder.newFile("property-updates-test-${System.nanoTime()}.preferences_pb")
+        dataStore = PreferenceDataStoreFactory.create(
+            scope = CoroutineScope(Dispatchers.Unconfined + Job()),
+            produceFile = { testFile }
+        )
+        settings = RealPresentlySettings(dataStore, analytics)
     }
 
     @Test
@@ -40,7 +49,9 @@ class DropboxBackupPropertyUpdatesTest {
 
     @Test
     fun `connecting reports the stored cadence`() {
-        prefs.edit().putString(BACKUP_CADENCE, "1").commit()
+        runBlocking {
+            dataStore.edit { it[PreferenceKey.BACKUP_CADENCE] = "1" }
+        }
 
         settings.setAccessToken(DbxCredential("token"))
 

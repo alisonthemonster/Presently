@@ -20,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -45,6 +46,10 @@ class TimelineViewModelTest {
     private lateinit var repository: TestTimelineRepository
     private lateinit var settings: PresentlySettings
     private lateinit var analytics: AnalyticsLogger
+    private val showDayOfWeekFlow = MutableStateFlow(false)
+    private val linesPerEntryFlow = MutableStateFlow(10)
+    private val timelineFontScaleFlow = MutableStateFlow(100)
+    private val firstDayOfWeekFlow = MutableStateFlow(Calendar.MONDAY)
     private var showDayOfWeek = false
     private var linesPerEntry = 10
     private var firstDayOfWeek = Calendar.MONDAY
@@ -54,6 +59,10 @@ class TimelineViewModelTest {
         repository = TestTimelineRepository()
         settings = mock()
         analytics = mock()
+        whenever(settings.showDayOfWeekFlow).thenReturn(showDayOfWeekFlow)
+        whenever(settings.linesPerEntryFlow).thenReturn(linesPerEntryFlow)
+        whenever(settings.timelineFontScaleFlow).thenReturn(timelineFontScaleFlow)
+        whenever(settings.firstDayOfWeekFlow).thenReturn(firstDayOfWeekFlow)
         whenever(settings.shouldShowDayOfWeekInTimeline()).thenAnswer { showDayOfWeek }
         whenever(settings.getLinesPerEntryInTimeline()).thenAnswer { linesPerEntry }
         whenever(settings.getTimelineFontScale()).thenReturn(100)
@@ -152,7 +161,7 @@ class TimelineViewModelTest {
     }
 
     @Test
-    fun onScreenResumed_refreshesRowsFromLatestSettings() = runTest {
+    fun settingsFlowUpdates_refreshesRowsAutomatically() = runTest {
         val entryDate = LocalDate.of(2026, 4, 10)
         repository.entriesFlow.emit(listOf(Entry(entryDate, "Entry content")))
 
@@ -166,11 +175,10 @@ class TimelineViewModelTest {
         assertThat(initialEntry.maxLines).isEqualTo(10)
         assertThat(viewModel.state.value.firstDayOfWeek).isEqualTo(DayOfWeek.MONDAY)
 
-        showDayOfWeek = true
-        linesPerEntry = 2
-        firstDayOfWeek = Calendar.SUNDAY
-
-        viewModel.onScreenResumed()
+        // Emitting new values into the DataStore flows updates the UI state automatically
+        showDayOfWeekFlow.value = true
+        linesPerEntryFlow.value = 2
+        firstDayOfWeekFlow.value = Calendar.SUNDAY
         advanceUntilIdle()
 
         val refreshedEntry = viewModel.state.value.items

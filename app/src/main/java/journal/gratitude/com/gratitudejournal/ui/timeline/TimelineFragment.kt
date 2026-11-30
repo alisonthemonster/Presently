@@ -117,11 +117,6 @@ class TimelineFragment : Fragment() {
         setStatusBarColorsForBackground(window, typedValue.data)
     }
 
-    override fun onResume() {
-        super.onResume()
-        viewModel.onScreenResumed()
-    }
-
     private fun openSearchScreen() {
         val fragment = SearchFragment()
         parentFragmentManager

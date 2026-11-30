@@ -1,7 +1,6 @@
 package journal.gratitude.com.gratitudejournal.settings.wiring
 
 import android.content.Context
-import android.content.SharedPreferences
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.SharedPreferencesMigration
@@ -9,15 +8,14 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
-import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
-import journal.gratitude.com.gratitudejournal.settings.RealPresentlySettings
-import dagger.Provides
-import androidx.preference.PreferenceManager
-import dagger.Binds
 import dagger.Module
+import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
+import journal.gratitude.com.gratitudejournal.settings.RealPresentlySettings
+import journal.gratitude.com.gratitudejournal.settings.model.SETTINGS_KEYS_TO_MIGRATE
 import javax.inject.Singleton
 
 @Module
@@ -29,10 +27,6 @@ object PresentlySettingsModule {
         return realPresentlySettings
     }
 
-    //    @Provides
-//    fun providesSharedPreferences(@ApplicationContext context: Context): SharedPreferences {
-//        return PreferenceManager.getDefaultSharedPreferences(context)
-//    }
     @Provides
     @Singleton
     fun providesDatastorePreferences(@ApplicationContext context: Context): DataStore<Preferences> {
@@ -44,10 +38,10 @@ object PresentlySettingsModule {
             migrations = listOf(
                 SharedPreferencesMigration(
                     context = context,
-                    sharedPreferencesName = "${context.packageName}_preferences"
+                    sharedPreferencesName = "${context.packageName}_preferences",
+                    keysToMigrate = SETTINGS_KEYS_TO_MIGRATE
                 )
             )
         )
     }
-
 }

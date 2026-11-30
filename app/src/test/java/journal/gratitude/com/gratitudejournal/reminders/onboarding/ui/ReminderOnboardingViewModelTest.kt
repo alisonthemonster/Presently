@@ -15,6 +15,8 @@ import journal.gratitude.com.gratitudejournal.testUtils.MainDispatcherRule
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -445,6 +447,18 @@ class ReminderOnboardingViewModelTest {
         var notificationTimeValue: LocalTime = LocalTime.parse("21:00")
         var reminderOnboardingSeenValue = false
         var notificationPermissionRequestedValue = false
+
+        override val currentThemeFlow: Flow<String> = MutableStateFlow("original")
+        override val showQuoteFlow: Flow<Boolean> = MutableStateFlow(true)
+        override val linesPerEntryFlow: Flow<Int> = MutableStateFlow(10)
+        override val showDayOfWeekFlow: Flow<Boolean> = MutableStateFlow(false)
+        override val timelineFontScaleFlow: Flow<Int> = MutableStateFlow(100)
+        override val firstDayOfWeekFlow: Flow<Int> = MutableStateFlow(Calendar.MONDAY)
+        override val biometricsEnabledFlow: Flow<Boolean> = MutableStateFlow(false)
+        override val notificationsEnabledFlow: Flow<Boolean> = MutableStateFlow(false)
+        override val notificationTimeFlow: Flow<LocalTime> = MutableStateFlow(LocalTime.parse("21:00"))
+        override val automaticBackupCadenceFlow: Flow<BackupCadence> = MutableStateFlow(BackupCadence.DAILY)
+        override val isOptedIntoAnalyticsFlow: Flow<Boolean> = MutableStateFlow(true)
 
         override fun getCurrentTheme(): String = "original"
         override suspend fun setTheme(themeName: String) = Unit

@@ -52,6 +52,12 @@ class EntryViewModel @Inject constructor(
 
     init {
         reloadEntry()
+        // Reactively observe quote visibility from DataStore
+        viewModelScope.launch {
+            settings.showQuoteFlow.collect { showQuote ->
+                _state.update { it.copy(showQuote = showQuote) }
+            }
+        }
     }
 
     fun onScreenShown() {

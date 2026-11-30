@@ -30,6 +30,11 @@ import java.util.Date
 import java.util.Locale
 import javax.inject.Inject
 
+/**
+ * Jetpack DataStore-backed implementation of [PresentlySettings].
+ * Exposes reactive [Flow]s for UI and ViewModel consumers, and supports
+ * one-time automatic migration from legacy SharedPreferences on initialization.
+ */
 class RealPresentlySettings @Inject constructor(
     private val datastorePref: DataStore<Preferences>,
     private val analytics: AnalyticsLogger
@@ -252,7 +257,7 @@ class RealPresentlySettings @Inject constructor(
 
     override fun setAccessToken(newToken: DbxCredential) {
         analytics.recordEvent(DROPBOX_AUTH_SUCCESS)
-        scope.launch {
+        runBlocking {
             datastorePref.edit { preferences ->
                 preferences[PreferenceKey.ACCESS_TOKEN] = newToken.toString()
             }
@@ -261,7 +266,7 @@ class RealPresentlySettings @Inject constructor(
     }
 
     override fun markDropboxAuthInitiated() {
-        scope.launch {
+        runBlocking {
             datastorePref.edit { preferences ->
                 preferences[PreferenceKey.ACCESS_TOKEN] = "attempted"
             }
@@ -276,7 +281,7 @@ class RealPresentlySettings @Inject constructor(
     }
 
     override fun markDropboxAuthAsCancelled() {
-        scope.launch {
+        runBlocking {
             datastorePref.edit { preferences ->
                 preferences[PreferenceKey.BACKUP_TOKEN] = false // reset the switch preference
                 preferences.remove(PreferenceKey.ACCESS_TOKEN)
@@ -287,7 +292,7 @@ class RealPresentlySettings @Inject constructor(
     }
 
     override fun clearAccessToken() {
-        scope.launch {
+        runBlocking {
             datastorePref.edit { preferences ->
                 preferences.remove(PreferenceKey.ACCESS_TOKEN)
                 preferences[PreferenceKey.BACKUP_TOKEN] = false
