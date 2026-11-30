@@ -1,6 +1,9 @@
 package journal.gratitude.com.gratitudejournal.ui
 
 import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import com.dropbox.core.oauth.DbxCredential
 import journal.gratitude.com.gratitudejournal.settings.BackupCadence
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
@@ -11,15 +14,18 @@ import dagger.hilt.components.SingletonComponent
 import dagger.hilt.testing.TestInstallIn
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.time.LocalTime
 import java.util.*
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * PresentlySettings binding to use in tests.
+ * PresentlySettings and DataStore bindings to use in instrumented tests.
  *
- * Hilt will inject a [FakePresentlySettings] instead of a [RealPresentlySettings].
+ * Hilt will inject [FakePresentlySettings] and an in-memory [FakeDataStore]
+ * instead of the production implementations from [PresentlySettingsModule].
  */
 @Module
 @TestInstallIn(
@@ -30,6 +36,26 @@ abstract class FakeSettingsModule {
     @Singleton
     @Binds
     abstract fun bindSettings(repo: FakePresentlySettings): PresentlySettings
+
+    @Singleton
+    @Binds
+    abstract fun bindDataStore(fakeDataStore: FakeDataStore): DataStore<Preferences>
+}
+
+@Singleton
+class FakeDataStore @Inject constructor() : DataStore<Preferences> {
+    private val mutex = Mutex()
+    private val preferencesFlow = MutableStateFlow(emptyPreferences())
+
+    override val data: Flow<Preferences> = preferencesFlow
+
+    override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+        return mutex.withLock {
+            val updated = transform(preferencesFlow.value)
+            preferencesFlow.value = updated
+            updated
+        }
+    }
 }
 
 @Singleton
