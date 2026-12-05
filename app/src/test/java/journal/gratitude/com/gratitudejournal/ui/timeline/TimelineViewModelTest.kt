@@ -50,9 +50,6 @@ class TimelineViewModelTest {
     private val linesPerEntryFlow = MutableStateFlow(10)
     private val timelineFontScaleFlow = MutableStateFlow(100)
     private val firstDayOfWeekFlow = MutableStateFlow(Calendar.MONDAY)
-    private var showDayOfWeek = false
-    private var linesPerEntry = 10
-    private var firstDayOfWeek = Calendar.MONDAY
 
     @Before
     fun setUp() {
@@ -63,11 +60,6 @@ class TimelineViewModelTest {
         whenever(settings.linesPerEntryFlow).thenReturn(linesPerEntryFlow)
         whenever(settings.timelineFontScaleFlow).thenReturn(timelineFontScaleFlow)
         whenever(settings.firstDayOfWeekFlow).thenReturn(firstDayOfWeekFlow)
-        whenever(settings.shouldShowDayOfWeekInTimeline()).thenAnswer { showDayOfWeek }
-        whenever(settings.getLinesPerEntryInTimeline()).thenAnswer { linesPerEntry }
-        whenever(settings.getTimelineFontScale()).thenReturn(100)
-        whenever(settings.getFirstDayOfWeek()).thenAnswer { firstDayOfWeek }
-        whenever(settings.hasSeenReminderOnboarding()).thenReturn(false)
     }
 
     @Test
@@ -151,10 +143,12 @@ class TimelineViewModelTest {
 
     @Test
     fun onReminderOnboardingResult_emitsPromptEffect() = runTest {
+        whenever(settings.hasSeenReminderOnboarding()).thenReturn(false)
         val viewModel = createViewModel()
         advanceUntilIdle()
 
         viewModel.onReminderOnboardingResult(savedBrandNewFirstEntry = true)
+        advanceUntilIdle()
 
         assertThat(viewModel.state.value.showReminderOnboardingPrompt).isTrue()
         verify(analytics).recordEvent(REMINDER_ONBOARDING_PROMPT_VIEWED)
@@ -175,7 +169,6 @@ class TimelineViewModelTest {
         assertThat(initialEntry.maxLines).isEqualTo(10)
         assertThat(viewModel.state.value.firstDayOfWeek).isEqualTo(DayOfWeek.MONDAY)
 
-        // Emitting new values into the DataStore flows updates the UI state automatically
         showDayOfWeekFlow.value = true
         linesPerEntryFlow.value = 2
         firstDayOfWeekFlow.value = Calendar.SUNDAY

@@ -3,9 +3,11 @@ package journal.gratitude.com.gratitudejournal.util.reminders
 import android.content.Context
 import android.view.View
 import android.widget.TimePicker
+import androidx.lifecycle.lifecycleScope
 import androidx.preference.PreferenceDialogFragmentCompat
 import dagger.hilt.android.EntryPointAccessors
 import journal.gratitude.com.gratitudejournal.di.SettingsEntryPoint
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 
 class TimePreferenceFragment: PreferenceDialogFragmentCompat() {
@@ -39,9 +41,13 @@ class TimePreferenceFragment: PreferenceDialogFragmentCompat() {
             ).settings
 
             if (pref.callChangeListener(time)) {
-                settings.setNotificationTime(time)
+                val appContext = requireContext().applicationContext
                 pref.persistStringValue(time.toString())
-                NotificationScheduler().configureNotifications(requireContext(), settings)
+                // Launch on the parent SettingsFragment scope so dismissing the dialog doesn't cancel the write.
+                (parentFragment?.lifecycleScope ?: lifecycleScope).launch {
+                    settings.setNotificationTime(time)
+                    NotificationScheduler().configureNotifications(appContext, settings)
+                }
             }
         }
     }

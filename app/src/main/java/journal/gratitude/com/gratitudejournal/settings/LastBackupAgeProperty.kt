@@ -39,7 +39,7 @@ internal fun lastBackupAgeValue(lastBackupAtMillis: Long?, nowMillis: Long): Str
 }
 
 /** Call at launch. */
-internal fun AnalyticsLogger.updateLastBackupAgeProperty(
+internal suspend fun AnalyticsLogger.updateLastBackupAgeProperty(
     settings: PresentlySettings,
     store: BackupStatusStore,
     nowMillis: Long = System.currentTimeMillis()

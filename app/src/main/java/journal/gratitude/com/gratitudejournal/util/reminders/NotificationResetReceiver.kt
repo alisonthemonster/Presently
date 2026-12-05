@@ -5,6 +5,10 @@ import android.content.Context
 import android.content.Intent
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -21,8 +25,15 @@ class NotificationResetReceiver: BroadcastReceiver() {
         if (intent?.action.equals("android.intent.action.BOOT_COMPLETED") ||
             intent?.action.equals("android.intent.action.TIMEZONE_CHANGED") ||
             intent?.action.equals("android.intent.action.TIME_SET")) {
-            val notificationScheduler = NotificationScheduler()
-            notificationScheduler.configureNotifications(context, settings)
+            val pendingResult = goAsync()
+            val appContext = context.applicationContext
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    NotificationScheduler().configureNotifications(appContext, settings)
+                } finally {
+                    pendingResult?.finish()
+                }
+            }
         }
     }
 }

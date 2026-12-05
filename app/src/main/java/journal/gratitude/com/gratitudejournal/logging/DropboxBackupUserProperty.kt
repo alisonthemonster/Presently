@@ -21,7 +21,7 @@ internal fun dropboxBackupPropertyValue(dropboxOn: Boolean, cadence: BackupCaden
 }
 
 /** Call at launch and whenever the token or cadence changes. Token changes are handled in [RealPresentlySettings]. */
-internal fun AnalyticsLogger.updateDropboxBackupProperty(settings: PresentlySettings) {
+internal suspend fun AnalyticsLogger.updateDropboxBackupProperty(settings: PresentlySettings) {
     setUserProperty(
         DROPBOX_BACKUP_PROPERTY,
         dropboxBackupPropertyValue(

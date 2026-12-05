@@ -464,40 +464,35 @@ class ReminderOnboardingViewModelTest {
         override suspend fun setTheme(themeName: String) = Unit
         override fun isBiometricsEnabled(): Boolean = false
         override fun shouldLockApp(): Boolean = false
-        override fun setOnPauseTime() = Unit
-        override fun getFirstDayOfWeek(): Int = Calendar.MONDAY
-        override fun shouldShowQuote(): Boolean = true
-        override fun getAutomaticBackupCadence(): BackupCadence = BackupCadence.DAILY
-        override fun getLocale(): String = "en-US"
-        override fun hasEnabledNotifications(): Boolean = notificationsEnabledValue
-        override fun setNotificationsEnabled(enabled: Boolean) {
+        override suspend fun setOnPauseTime() = Unit
+        override suspend fun getAutomaticBackupCadence(): BackupCadence = BackupCadence.DAILY
+        override suspend fun getLocale(): String = "en-US"
+        override suspend fun hasEnabledNotifications(): Boolean = notificationsEnabledValue
+        override suspend fun setNotificationsEnabled(enabled: Boolean) {
             notificationsEnabledValue = enabled
         }
-        override fun getNotificationTime(): LocalTime = notificationTimeValue
-        override fun setNotificationTime(time: LocalTime) {
+        override suspend fun getNotificationTime(): LocalTime = notificationTimeValue
+        override suspend fun setNotificationTime(time: LocalTime) {
             notificationTimeValue = time
         }
         override fun hasUserDisabledAlarmReminders(context: Context): Boolean = false
-        override fun hasSeenReminderOnboarding(): Boolean = reminderOnboardingSeenValue
-        override fun markReminderOnboardingSeen() {
+        override suspend fun hasSeenReminderOnboarding(): Boolean = reminderOnboardingSeenValue
+        override suspend fun markReminderOnboardingSeen() {
             reminderOnboardingSeenValue = true
         }
-        override fun clearReminderOnboardingSeen() {
+        override suspend fun clearReminderOnboardingSeen() {
             reminderOnboardingSeenValue = false
         }
-        override fun hasRequestedNotificationPermission(): Boolean = notificationPermissionRequestedValue
-        override fun markNotificationPermissionRequested() {
+        override suspend fun hasRequestedNotificationPermission(): Boolean = notificationPermissionRequestedValue
+        override suspend fun markNotificationPermissionRequested() {
             notificationPermissionRequestedValue = true
         }
-        override fun getLinesPerEntryInTimeline(): Int = 10
-        override fun shouldShowDayOfWeekInTimeline(): Boolean = false
-        override fun getTimelineFontScale(): Int = 100
-        override fun getAccessToken(): DbxCredential? = null
-        override fun setAccessToken(newToken: DbxCredential) = Unit
-        override fun wasDropboxAuthInitiated(): Boolean = false
-        override fun markDropboxAuthAsCancelled() = Unit
-        override fun markDropboxAuthInitiated() = Unit
-        override fun clearAccessToken() = Unit
-        override fun isOptedIntoAnalytics(): Boolean = true
+        override suspend fun getAccessToken(): DbxCredential? = null
+        override suspend fun setAccessToken(newToken: DbxCredential) = Unit
+        override suspend fun wasDropboxAuthInitiated(): Boolean = false
+        override suspend fun markDropboxAuthAsCancelled() = Unit
+        override suspend fun markDropboxAuthInitiated() = Unit
+        override suspend fun clearAccessToken() = Unit
+        override suspend fun isOptedIntoAnalytics(): Boolean = true
     }
 }

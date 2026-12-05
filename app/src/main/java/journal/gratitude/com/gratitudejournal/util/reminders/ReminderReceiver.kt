@@ -13,6 +13,10 @@ import journal.gratitude.com.gratitudejournal.ContainerActivity
 import journal.gratitude.com.gratitudejournal.ContainerActivity.Companion.CHANNEL_ID
 import journal.gratitude.com.gratitudejournal.R
 import journal.gratitude.com.gratitudejournal.util.reminders.NotificationScheduler.Companion.ALARM_TYPE_RTC
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -39,7 +43,15 @@ class ReminderReceiver : BroadcastReceiver() {
         createLocalNotification(context, pendingIntent)
 
         //Schedule tomorrows alarm
-        NotificationScheduler().configureNotifications(context, settings)
+        val pendingResult = goAsync()
+        val appContext = context.applicationContext
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                NotificationScheduler().configureNotifications(appContext, settings)
+            } finally {
+                pendingResult?.finish()
+            }
+        }
     }
 
     private fun createLocalNotification(context: Context, pendingIntent: PendingIntent) {

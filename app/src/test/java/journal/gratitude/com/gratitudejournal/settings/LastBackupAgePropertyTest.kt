@@ -7,6 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import com.nhaarman.mockitokotlin2.doReturn
 import com.nhaarman.mockitokotlin2.mock
 import journal.gratitude.com.gratitudejournal.logging.AnalyticsLogger
+import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,7 +33,7 @@ class LastBackupAgePropertyTest {
     }
 
     private fun settings(connected: Boolean): PresentlySettings = mock {
-        on { getAccessToken() } doReturn (if (connected) DbxCredential("token") else null)
+        onBlocking { getAccessToken() } doReturn (if (connected) DbxCredential("token") else null)
     }
 
     @Test
@@ -66,14 +67,14 @@ class LastBackupAgePropertyTest {
     }
 
     @Test
-    fun `a user with no recorded backup is reported as unknown`() {
+    fun `a user with no recorded backup is reported as unknown`() = runTest {
         analytics.updateLastBackupAgeProperty(settings(connected = false), store, now)
 
         assertThat(analytics.properties).containsExactly("last_backup_age", "unknown")
     }
 
     @Test
-    fun `a recent dropbox backup is reported`() {
+    fun `a recent dropbox backup is reported`() = runTest {
         storeClock = daysAgo(3)
         store.recordDropboxUploadSuccess()
 
@@ -83,7 +84,7 @@ class LastBackupAgePropertyTest {
     }
 
     @Test
-    fun `a manual export counts`() {
+    fun `a manual export counts`() = runTest {
         storeClock = daysAgo(20)
         store.recordManualExport()
 
@@ -93,7 +94,7 @@ class LastBackupAgePropertyTest {
     }
 
     @Test
-    fun `the most recent of the two backups is used`() {
+    fun `the most recent of the two backups is used`() = runTest {
         storeClock = daysAgo(60)
         store.recordManualExport()
         storeClock = daysAgo(2)
@@ -105,7 +106,7 @@ class LastBackupAgePropertyTest {
     }
 
     @Test
-    fun `a connected user is judged on dropbox alone`() {
+    fun `a connected user is judged on dropbox alone`() = runTest {
         storeClock = daysAgo(60)
         store.recordDropboxUploadSuccess()
         storeClock = daysAgo(1)
@@ -118,7 +119,7 @@ class LastBackupAgePropertyTest {
     }
 
     @Test
-    fun `a connected user with only a manual export has no dropbox backup on record`() {
+    fun `a connected user with only a manual export has no dropbox backup on record`() = runTest {
         storeClock = daysAgo(2)
         store.recordManualExport()
 
@@ -128,7 +129,7 @@ class LastBackupAgePropertyTest {
     }
 
     @Test
-    fun `a connected user with a recent dropbox backup is reported`() {
+    fun `a connected user with a recent dropbox backup is reported`() = runTest {
         storeClock = daysAgo(0, extraMillis = 3_600_000)
         store.recordDropboxUploadSuccess()
 
@@ -138,7 +139,7 @@ class LastBackupAgePropertyTest {
     }
 
     @Test
-    fun `someone who turned dropbox off is judged on their latest backup of either kind`() {
+    fun `someone who turned dropbox off is judged on their latest backup of either kind`() = runTest {
         storeClock = daysAgo(90)
         store.recordDropboxUploadSuccess()
         storeClock = daysAgo(5)

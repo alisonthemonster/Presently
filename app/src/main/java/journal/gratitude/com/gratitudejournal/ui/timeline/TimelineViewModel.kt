@@ -52,8 +52,6 @@ class TimelineViewModel @Inject constructor(
     val effects = _effects.asSharedFlow()
 
     init {
-        // Combines database entries with reactive DataStore settings flows.
-        // Automatically re-emits whenever entries or settings change, eliminating manual refresh hooks.
         viewModelScope.launch {
             combine(
                 repository.getEntriesFlow(),
@@ -147,14 +145,16 @@ class TimelineViewModel @Inject constructor(
     }
 
     fun onReminderOnboardingResult(savedBrandNewFirstEntry: Boolean) {
-        if (
-            shouldShowReminderOnboarding(
-                savedBrandNewFirstEntry = savedBrandNewFirstEntry,
-                hasSeenReminderOnboarding = settings.hasSeenReminderOnboarding()
-            )
-        ) {
-            analytics.recordEvent(REMINDER_ONBOARDING_PROMPT_VIEWED)
-            _state.value = _state.value.copy(showReminderOnboardingPrompt = true)
+        viewModelScope.launch {
+            if (
+                shouldShowReminderOnboarding(
+                    savedBrandNewFirstEntry = savedBrandNewFirstEntry,
+                    hasSeenReminderOnboarding = settings.hasSeenReminderOnboarding()
+                )
+            ) {
+                analytics.recordEvent(REMINDER_ONBOARDING_PROMPT_VIEWED)
+                _state.value = _state.value.copy(showReminderOnboardingPrompt = true)
+            }
         }
     }
 

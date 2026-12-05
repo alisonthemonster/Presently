@@ -1,21 +1,16 @@
 package journal.gratitude.com.gratitudejournal.settings
 
 import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.dropbox.core.oauth.DbxCredential
 import com.google.common.truth.Truth.assertThat
 import journal.gratitude.com.gratitudejournal.logging.AnalyticsLogger
 import journal.gratitude.com.gratitudejournal.settings.model.PreferenceKey
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.runBlocking
+import journal.gratitude.com.gratitudejournal.testUtils.InMemoryDataStore
+import kotlinx.coroutines.test.runTest
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 
 /**
  * The dropbox_backup user property must follow every change to the Dropbox token, whichever
@@ -23,35 +18,26 @@ import org.junit.rules.TemporaryFolder
  */
 class DropboxBackupPropertyUpdatesTest {
 
-    @get:Rule
-    val tempFolder = TemporaryFolder()
-
     private lateinit var dataStore: DataStore<Preferences>
     private lateinit var settings: RealPresentlySettings
     private val analytics = RecordingAnalytics()
 
     @Before
     fun setUp() {
-        val testFile = tempFolder.newFile("property-updates-test-${System.nanoTime()}.preferences_pb")
-        dataStore = PreferenceDataStoreFactory.create(
-            scope = CoroutineScope(Dispatchers.Unconfined + Job()),
-            produceFile = { testFile }
-        )
+        dataStore = InMemoryDataStore()
         settings = RealPresentlySettings(dataStore, analytics)
     }
 
     @Test
-    fun `connecting dropbox sets the property to the cadence`() {
+    fun `connecting dropbox sets the property to the cadence`() = runTest {
         settings.setAccessToken(DbxCredential("token"))
 
         assertThat(analytics.properties).containsEntry("dropbox_backup", "daily")
     }
 
     @Test
-    fun `connecting reports the stored cadence`() {
-        runBlocking {
-            dataStore.edit { it[PreferenceKey.BACKUP_CADENCE] = "1" }
-        }
+    fun `connecting reports the stored cadence`() = runTest {
+        dataStore.edit { it[PreferenceKey.BACKUP_CADENCE] = "1" }
 
         settings.setAccessToken(DbxCredential("token"))
 
@@ -59,7 +45,7 @@ class DropboxBackupPropertyUpdatesTest {
     }
 
     @Test
-    fun `clearing the token sets the property to off`() {
+    fun `clearing the token sets the property to off`() = runTest {
         settings.setAccessToken(DbxCredential("token"))
 
         settings.clearAccessToken()
@@ -68,7 +54,7 @@ class DropboxBackupPropertyUpdatesTest {
     }
 
     @Test
-    fun `cancelling the auth flow sets the property to off`() {
+    fun `cancelling the auth flow sets the property to off`() = runTest {
         settings.setAccessToken(DbxCredential("token"))
 
         settings.markDropboxAuthAsCancelled()
@@ -77,7 +63,7 @@ class DropboxBackupPropertyUpdatesTest {
     }
 
     @Test
-    fun `starting the auth flow does not change the property`() {
+    fun `starting the auth flow does not change the property`() = runTest {
         settings.markDropboxAuthInitiated()
 
         assertThat(analytics.properties).isEmpty()

@@ -114,37 +114,29 @@ class FakePresentlySettings @Inject constructor(): PresentlySettings {
         return false
     }
 
-    override fun setOnPauseTime() {}
+    override suspend fun setOnPauseTime() {}
 
-    override fun getFirstDayOfWeek(): Int {
-        return Calendar.MONDAY
-    }
-
-    override fun shouldShowQuote(): Boolean {
-        return true
-    }
-
-    override fun getAutomaticBackupCadence(): BackupCadence {
+    override suspend fun getAutomaticBackupCadence(): BackupCadence {
         return cadenceValue
     }
 
-    override fun getLocale(): String {
+    override suspend fun getLocale(): String {
         return "en-US"
     }
 
-    override fun hasEnabledNotifications(): Boolean {
+    override suspend fun hasEnabledNotifications(): Boolean {
         return notificationsEnabledValue
     }
 
-    override fun setNotificationsEnabled(enabled: Boolean) {
+    override suspend fun setNotificationsEnabled(enabled: Boolean) {
         notificationsEnabledValue = enabled
     }
 
-    override fun getNotificationTime(): LocalTime {
+    override suspend fun getNotificationTime(): LocalTime {
         return notificationTimeValue
     }
 
-    override fun setNotificationTime(time: LocalTime) {
+    override suspend fun setNotificationTime(time: LocalTime) {
         notificationTimeValue = time
     }
 
@@ -152,51 +144,39 @@ class FakePresentlySettings @Inject constructor(): PresentlySettings {
         return false
     }
 
-    override fun hasSeenReminderOnboarding(): Boolean {
+    override suspend fun hasSeenReminderOnboarding(): Boolean {
         return reminderOnboardingSeenValue
     }
 
-    override fun markReminderOnboardingSeen() {
+    override suspend fun markReminderOnboardingSeen() {
         reminderOnboardingSeenValue = true
     }
 
-    override fun clearReminderOnboardingSeen() {
+    override suspend fun clearReminderOnboardingSeen() {
         reminderOnboardingSeenValue = false
     }
 
-    override fun hasRequestedNotificationPermission(): Boolean {
+    override suspend fun hasRequestedNotificationPermission(): Boolean {
         return notificationPermissionRequestedValue
     }
 
-    override fun markNotificationPermissionRequested() {
+    override suspend fun markNotificationPermissionRequested() {
         notificationPermissionRequestedValue = true
     }
 
-    override fun getLinesPerEntryInTimeline(): Int {
-        return 10
-    }
-
-    override fun shouldShowDayOfWeekInTimeline(): Boolean {
-        return false
-    }
-
-    override fun getTimelineFontScale(): Int {
-        return 100
-    }
-
-    override fun getAccessToken(): DbxCredential? {
+    override suspend fun getAccessToken(): DbxCredential? {
         return accessTokenValue
     }
 
-    override fun setAccessToken(newToken: DbxCredential) {}
+    override suspend fun setAccessToken(newToken: DbxCredential) {}
 
-    override fun wasDropboxAuthInitiated(): Boolean = false
+    override suspend fun wasDropboxAuthInitiated(): Boolean = false
 
-    override fun markDropboxAuthAsCancelled() {}
+    override suspend fun markDropboxAuthAsCancelled() {}
 
-    override fun markDropboxAuthInitiated() {}
+    override suspend fun markDropboxAuthInitiated() {}
 
-    override fun clearAccessToken() { }
+    override suspend fun clearAccessToken() { }
 
-    override fun isOptedIntoAnalytics(): Boolean = true
+    override suspend fun isOptedIntoAnalytics(): Boolean = true
 }

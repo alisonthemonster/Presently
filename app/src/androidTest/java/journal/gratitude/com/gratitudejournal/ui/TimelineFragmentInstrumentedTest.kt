@@ -31,6 +31,7 @@ import journal.gratitude.com.gratitudejournal.ui.search.SearchFragment
 import journal.gratitude.com.gratitudejournal.ui.settings.SettingsFragment
 import journal.gratitude.com.gratitudejournal.ui.timeline.TimelineFragment
 import journal.gratitude.com.gratitudejournal.ui.timeline.TimelineScreenTags
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -63,7 +64,7 @@ class TimelineFragmentInstrumentedTest {
     @Before
     fun init() {
         hiltRule.inject()
-        settings.clearReminderOnboardingSeen()
+        runBlocking { settings.clearReminderOnboardingSeen() }
         analytics.reset()
     }
 

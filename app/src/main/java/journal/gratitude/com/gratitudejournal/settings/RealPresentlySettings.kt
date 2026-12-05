@@ -15,14 +15,10 @@ import journal.gratitude.com.gratitudejournal.logging.DROPBOX_AUTH_SUCCESS
 import journal.gratitude.com.gratitudejournal.logging.updateDropboxBackupProperty
 import journal.gratitude.com.gratitudejournal.settings.model.NO_LANG_PREF
 import journal.gratitude.com.gratitudejournal.settings.model.PreferenceKey
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import java.time.LocalTime
 import java.util.Calendar
@@ -32,20 +28,19 @@ import javax.inject.Inject
 
 /**
  * Jetpack DataStore-backed implementation of [PresentlySettings].
- * Exposes reactive [Flow]s for UI and ViewModel consumers, and supports
- * one-time automatic migration from legacy SharedPreferences on initialization.
+ * Exposes reactive [Flow]s and suspend/blocking accessors over the injected [DataStore].
  */
 class RealPresentlySettings @Inject constructor(
     private val datastorePref: DataStore<Preferences>,
     private val analytics: AnalyticsLogger
 ) : PresentlySettings {
 
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-
     private val preferencesFlow: Flow<Preferences> = datastorePref.data
         .catch { exception ->
             if (exception is IOException) emit(emptyPreferences()) else throw exception
         }
+
+    // Reactive Flows (for UI & ViewModels)
 
     override val currentThemeFlow: Flow<String> = preferencesFlow.map { pref ->
         pref[PreferenceKey.THEME_PREF] ?: "original"
@@ -100,15 +95,10 @@ class RealPresentlySettings @Inject constructor(
         pref[PreferenceKey.ANALYTICS_OPT_IN_PREF] ?: true
     }
 
+    // Blocking reads (kept synchronous where needed immediately at startup/app-lock)
+
     override fun getCurrentTheme(): String = runBlocking {
         currentThemeFlow.first()
-    }
-
-    override suspend fun setTheme(themeName: String) {
-        datastorePref.edit { preferences ->
-            preferences[PreferenceKey.THEME_PREF] = themeName
-        }
-        analytics.recordSelectEvent(themeName, "theme")
     }
 
     override fun isBiometricsEnabled(): Boolean = runBlocking {
@@ -125,31 +115,13 @@ class RealPresentlySettings @Inject constructor(
         return diff > 300000L
     }
 
-    override fun setOnPauseTime() {
-        val date = Date(System.currentTimeMillis())
-        scope.launch {
-            datastorePref.edit { preferences ->
-                preferences[PreferenceKey.ON_PAUSE_TIME] = date.time
-            }
-        }
-    }
+    // One-off reads (suspend)
 
-    override fun getFirstDayOfWeek(): Int = runBlocking {
-        firstDayOfWeekFlow.first()
-    }
-
-    override fun shouldShowQuote(): Boolean = runBlocking {
-        showQuoteFlow.first()
-    }
-
-    override fun getAutomaticBackupCadence(): BackupCadence = runBlocking {
+    override suspend fun getAutomaticBackupCadence(): BackupCadence =
         automaticBackupCadenceFlow.first()
-    }
 
-    override fun getLocale(): String {
-        val languagePref = runBlocking {
-            preferencesFlow.first()[PreferenceKey.APP_LANGUAGE] ?: NO_LANG_PREF
-        }
+    override suspend fun getLocale(): String {
+        val languagePref = preferencesFlow.first()[PreferenceKey.APP_LANGUAGE] ?: NO_LANG_PREF
         return if (languagePref == NO_LANG_PREF) {
             getDeviceLanguage()
         } else {
@@ -157,29 +129,120 @@ class RealPresentlySettings @Inject constructor(
         }
     }
 
-    override fun hasEnabledNotifications(): Boolean = runBlocking {
+    override suspend fun hasEnabledNotifications(): Boolean =
         notificationsEnabledFlow.first()
-    }
 
-    override fun setNotificationsEnabled(enabled: Boolean) {
-        scope.launch {
-            datastorePref.edit { preferences ->
-                preferences[PreferenceKey.NOTIFS] = enabled
-            }
-        }
-    }
-
-    override fun getNotificationTime(): LocalTime = runBlocking {
+    override suspend fun getNotificationTime(): LocalTime =
         notificationTimeFlow.first()
-    }
 
-    override fun setNotificationTime(time: LocalTime) {
-        scope.launch {
-            datastorePref.edit { preferences ->
-                preferences[PreferenceKey.NOTIF_PREF_TIME] = time.toString()
+    override suspend fun hasSeenReminderOnboarding(): Boolean =
+        preferencesFlow.first()[PreferenceKey.REMINDER_ONBOARDING_SEEN] ?: false
+
+    override suspend fun hasRequestedNotificationPermission(): Boolean =
+        preferencesFlow.first()[PreferenceKey.NOTIFICATION_PERMISSION_REQUESTED] ?: false
+
+    override suspend fun getAccessToken(): DbxCredential? {
+        val serializedToken = preferencesFlow.first()[PreferenceKey.ACCESS_TOKEN]
+        return when {
+            serializedToken == "attempted" -> null
+            serializedToken == null -> null
+            serializedToken.contains("{") -> {
+                // this user has a refresh token
+                DbxCredential.Reader.readFully(serializedToken)
+            }
+            else -> {
+                // this user has a long-lived access token
+                DbxCredential(serializedToken)
             }
         }
     }
+
+    override suspend fun wasDropboxAuthInitiated(): Boolean {
+        val token = preferencesFlow.first()[PreferenceKey.ACCESS_TOKEN] ?: return false
+        return token == "attempted"
+    }
+
+    override suspend fun isOptedIntoAnalytics(): Boolean =
+        isOptedIntoAnalyticsFlow.first()
+
+    // Writes (suspend)
+
+    override suspend fun setTheme(themeName: String) {
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.THEME_PREF] = themeName
+        }
+        analytics.recordSelectEvent(themeName, "theme")
+    }
+
+    override suspend fun setOnPauseTime() {
+        val date = Date(System.currentTimeMillis())
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.ON_PAUSE_TIME] = date.time
+        }
+    }
+
+    override suspend fun setNotificationsEnabled(enabled: Boolean) {
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.NOTIFS] = enabled
+        }
+    }
+
+    override suspend fun setNotificationTime(time: LocalTime) {
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.NOTIF_PREF_TIME] = time.toString()
+        }
+    }
+
+    override suspend fun markReminderOnboardingSeen() {
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.REMINDER_ONBOARDING_SEEN] = true
+        }
+    }
+
+    override suspend fun clearReminderOnboardingSeen() {
+        datastorePref.edit { preferences ->
+            preferences.remove(PreferenceKey.REMINDER_ONBOARDING_SEEN)
+        }
+    }
+
+    override suspend fun markNotificationPermissionRequested() {
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.NOTIFICATION_PERMISSION_REQUESTED] = true
+        }
+    }
+
+    override suspend fun setAccessToken(newToken: DbxCredential) {
+        analytics.recordEvent(DROPBOX_AUTH_SUCCESS)
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.ACCESS_TOKEN] = newToken.toString()
+        }
+        analytics.updateDropboxBackupProperty(this)
+    }
+
+    override suspend fun markDropboxAuthInitiated() {
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.ACCESS_TOKEN] = "attempted"
+        }
+    }
+
+    override suspend fun markDropboxAuthAsCancelled() {
+        datastorePref.edit { preferences ->
+            preferences[PreferenceKey.BACKUP_TOKEN] = false // reset the switch preference
+            preferences.remove(PreferenceKey.ACCESS_TOKEN)
+        }
+        analytics.recordEvent(DROPBOX_AUTH_QUIT)
+        analytics.updateDropboxBackupProperty(this)
+    }
+
+    override suspend fun clearAccessToken() {
+        datastorePref.edit { preferences ->
+            preferences.remove(PreferenceKey.ACCESS_TOKEN)
+            preferences[PreferenceKey.BACKUP_TOKEN] = false
+        }
+        analytics.updateDropboxBackupProperty(this)
+    }
+
+    // Non-DataStore check (reads system AlarmManager rather than stored settings)
 
     override fun hasUserDisabledAlarmReminders(context: Context): Boolean {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
@@ -191,118 +254,6 @@ class RealPresentlySettings @Inject constructor(
             // a pre 12 user cannot disable exact alarms
             false
         }
-    }
-
-    override fun hasSeenReminderOnboarding(): Boolean = runBlocking {
-        preferencesFlow.first()[PreferenceKey.REMINDER_ONBOARDING_SEEN] ?: false
-    }
-
-    override fun markReminderOnboardingSeen() {
-        scope.launch {
-            datastorePref.edit { preferences ->
-                preferences[PreferenceKey.REMINDER_ONBOARDING_SEEN] = true
-            }
-        }
-    }
-
-    override fun clearReminderOnboardingSeen() {
-        scope.launch {
-            datastorePref.edit { preferences ->
-                preferences.remove(PreferenceKey.REMINDER_ONBOARDING_SEEN)
-            }
-        }
-    }
-
-    override fun hasRequestedNotificationPermission(): Boolean = runBlocking {
-        preferencesFlow.first()[PreferenceKey.NOTIFICATION_PERMISSION_REQUESTED] ?: false
-    }
-
-    override fun markNotificationPermissionRequested() {
-        scope.launch {
-            datastorePref.edit { preferences ->
-                preferences[PreferenceKey.NOTIFICATION_PERMISSION_REQUESTED] = true
-            }
-        }
-    }
-
-    override fun getLinesPerEntryInTimeline(): Int = runBlocking {
-        linesPerEntryFlow.first()
-    }
-
-    override fun shouldShowDayOfWeekInTimeline(): Boolean = runBlocking {
-        showDayOfWeekFlow.first()
-    }
-
-    override fun getTimelineFontScale(): Int = runBlocking {
-        timelineFontScaleFlow.first()
-    }
-
-    override fun getAccessToken(): DbxCredential? {
-        val serializedToken = runBlocking {
-            preferencesFlow.first()[PreferenceKey.ACCESS_TOKEN]
-        }
-        return when {
-            serializedToken == "attempted" -> null
-            serializedToken == null -> null
-            serializedToken.contains("{") -> {
-                // this user has a refresh token
-                DbxCredential.Reader.readFully(serializedToken)
-            }
-            else -> {
-                // this user has a long lived access token
-                DbxCredential(serializedToken)
-            }
-        }
-    }
-
-    override fun setAccessToken(newToken: DbxCredential) {
-        analytics.recordEvent(DROPBOX_AUTH_SUCCESS)
-        runBlocking {
-            datastorePref.edit { preferences ->
-                preferences[PreferenceKey.ACCESS_TOKEN] = newToken.toString()
-            }
-        }
-        analytics.updateDropboxBackupProperty(this)
-    }
-
-    override fun markDropboxAuthInitiated() {
-        runBlocking {
-            datastorePref.edit { preferences ->
-                preferences[PreferenceKey.ACCESS_TOKEN] = "attempted"
-            }
-        }
-    }
-
-    override fun wasDropboxAuthInitiated(): Boolean {
-        val token = runBlocking {
-            preferencesFlow.first()[PreferenceKey.ACCESS_TOKEN]
-        } ?: return false
-        return token == "attempted"
-    }
-
-    override fun markDropboxAuthAsCancelled() {
-        runBlocking {
-            datastorePref.edit { preferences ->
-                preferences[PreferenceKey.BACKUP_TOKEN] = false // reset the switch preference
-                preferences.remove(PreferenceKey.ACCESS_TOKEN)
-            }
-        }
-        analytics.recordEvent(DROPBOX_AUTH_QUIT)
-        analytics.updateDropboxBackupProperty(this)
-    }
-
-    override fun clearAccessToken() {
-        runBlocking {
-            datastorePref.edit { preferences ->
-                preferences.remove(PreferenceKey.ACCESS_TOKEN)
-                preferences[PreferenceKey.BACKUP_TOKEN] = false
-            }
-        }
-        analytics.updateDropboxBackupProperty(this)
-    }
-
-    override fun isOptedIntoAnalytics(): Boolean = runBlocking {
-        isOptedIntoAnalyticsFlow.first()
     }
 
     private fun getDeviceLanguage(): String {

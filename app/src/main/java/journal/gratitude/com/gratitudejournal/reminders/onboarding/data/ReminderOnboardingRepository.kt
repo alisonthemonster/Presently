@@ -12,31 +12,31 @@ class ReminderOnboardingRepository @Inject constructor(
     private val settings: PresentlySettings
 ) {
 
-    fun getNotificationTime(): LocalTime {
+    suspend fun getNotificationTime(): LocalTime {
         return settings.getNotificationTime()
     }
 
-    fun setNotificationTime(time: LocalTime) {
+    suspend fun setNotificationTime(time: LocalTime) {
         settings.setNotificationTime(time)
     }
 
-    fun setNotificationsEnabled(enabled: Boolean) {
+    suspend fun setNotificationsEnabled(enabled: Boolean) {
         settings.setNotificationsEnabled(enabled)
     }
 
-    fun hasSeenReminderOnboarding(): Boolean {
+    suspend fun hasSeenReminderOnboarding(): Boolean {
         return settings.hasSeenReminderOnboarding()
     }
 
-    fun markReminderOnboardingSeen() {
+    suspend fun markReminderOnboardingSeen() {
         settings.markReminderOnboardingSeen()
     }
 
-    fun clearReminderOnboardingSeen() {
+    suspend fun clearReminderOnboardingSeen() {
         settings.clearReminderOnboardingSeen()
     }
 
-    fun enableAndScheduleReminders() {
+    suspend fun enableAndScheduleReminders() {
         settings.setNotificationsEnabled(true)
         NotificationScheduler().configureNotifications(context, settings)
     }

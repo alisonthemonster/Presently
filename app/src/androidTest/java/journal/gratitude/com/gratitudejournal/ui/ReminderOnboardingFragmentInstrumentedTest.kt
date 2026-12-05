@@ -14,6 +14,7 @@ import journal.gratitude.com.gratitudejournal.R
 import journal.gratitude.com.gratitudejournal.fakes.FakeEntryRepository
 import journal.gratitude.com.gratitudejournal.reminders.onboarding.ui.ReminderOnboardingFragment
 import journal.gratitude.com.gratitudejournal.ui.timeline.TimelineFragment
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -40,7 +41,7 @@ class ReminderOnboardingFragmentInstrumentedTest {
     fun setUp() {
         hiltRule.inject()
         repository.entriesDatabase.clear()
-        settings.clearReminderOnboardingSeen()
+        runBlocking { settings.clearReminderOnboardingSeen() }
     }
 
     @Test

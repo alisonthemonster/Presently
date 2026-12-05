@@ -1,6 +1,5 @@
 package journal.gratitude.com.gratitudejournal.settings
 
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import com.dropbox.core.oauth.DbxCredential
@@ -9,23 +8,16 @@ import journal.gratitude.com.gratitudejournal.logging.AnalyticsLogger
 import journal.gratitude.com.gratitudejournal.logging.DROPBOX_AUTH_QUIT
 import journal.gratitude.com.gratitudejournal.logging.DROPBOX_AUTH_SUCCESS
 import journal.gratitude.com.gratitudejournal.settings.model.PreferenceKey
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
+import journal.gratitude.com.gratitudejournal.testUtils.InMemoryDataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
 import java.time.LocalTime
 import java.util.Calendar
 import java.util.Date
 
 class PresentlySettingsTest {
-
-    @get:Rule
-    val tempFolder = TemporaryFolder()
 
     private var recordSelectEventWasCalled = false
     private var recordEventWasCalled = false
@@ -62,11 +54,7 @@ class PresentlySettingsTest {
     private fun createSettings(
         block: (suspend (androidx.datastore.preferences.core.MutablePreferences) -> Unit)? = null
     ): RealPresentlySettings {
-        val testFile = tempFolder.newFile("test_settings_${System.nanoTime()}.preferences_pb")
-        val dataStore = PreferenceDataStoreFactory.create(
-            scope = CoroutineScope(Dispatchers.Unconfined + Job()),
-            produceFile = { testFile }
-        )
+        val dataStore = InMemoryDataStore()
         if (block != null) {
             runBlocking {
                 dataStore.edit { block(it) }
@@ -124,163 +112,156 @@ class PresentlySettingsTest {
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN setOnPauseTime is called THEN time is updated`() {
+    fun `GIVEN RealPresentlySettings WHEN setOnPauseTime is called THEN time is updated`() = runTest {
         val settings = createSettings()
         settings.setOnPauseTime()
-        Thread.sleep(50)
         assertThat(settings.shouldLockApp()).isFalse()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings and saturday is first day of week WHEN getFirstDayOfWeek is called THEN Calendar SATURDAY is returned`() {
+    fun `GIVEN RealPresentlySettings and saturday is first day of week WHEN firstDayOfWeekFlow emits THEN Calendar SATURDAY is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.FIRST_DAY_OF_WEEK] = "0" }
-        assertThat(settings.getFirstDayOfWeek()).isEqualTo(Calendar.SATURDAY)
+        assertThat(settings.firstDayOfWeekFlow.first()).isEqualTo(Calendar.SATURDAY)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings and sunday is first day of week WHEN getFirstDayOfWeek is called THEN Calendar SUNDAY is returned`() {
+    fun `GIVEN RealPresentlySettings and sunday is first day of week WHEN firstDayOfWeekFlow emits THEN Calendar SUNDAY is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.FIRST_DAY_OF_WEEK] = "1" }
-        assertThat(settings.getFirstDayOfWeek()).isEqualTo(Calendar.SUNDAY)
+        assertThat(settings.firstDayOfWeekFlow.first()).isEqualTo(Calendar.SUNDAY)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings and monday is first day of week WHEN getFirstDayOfWeek is called THEN Calendar MONDAY is returned`() {
+    fun `GIVEN RealPresentlySettings and monday is first day of week WHEN firstDayOfWeekFlow emits THEN Calendar MONDAY is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.FIRST_DAY_OF_WEEK] = "2" }
-        assertThat(settings.getFirstDayOfWeek()).isEqualTo(Calendar.MONDAY)
+        assertThat(settings.firstDayOfWeekFlow.first()).isEqualTo(Calendar.MONDAY)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN shouldShowQuote is called THEN value is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN showQuoteFlow emits THEN value is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.SHOW_QUOTE] = false }
-        assertThat(settings.shouldShowQuote()).isFalse()
+        assertThat(settings.showQuoteFlow.first()).isFalse()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings and daily cadence WHEN getAutomaticBackupCadence is called THEN DAILY is returned`() {
+    fun `GIVEN RealPresentlySettings and daily cadence WHEN getAutomaticBackupCadence is called THEN DAILY is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.BACKUP_CADENCE] = "0" }
         assertThat(settings.getAutomaticBackupCadence()).isEqualTo(BackupCadence.DAILY)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings and weekly cadence WHEN getAutomaticBackupCadence is called THEN WEEKLY is returned`() {
+    fun `GIVEN RealPresentlySettings and weekly cadence WHEN getAutomaticBackupCadence is called THEN WEEKLY is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.BACKUP_CADENCE] = "1" }
         assertThat(settings.getAutomaticBackupCadence()).isEqualTo(BackupCadence.WEEKLY)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings and every change cadence WHEN getAutomaticBackupCadence is called THEN EVERY_CHANGE is returned`() {
+    fun `GIVEN RealPresentlySettings and every change cadence WHEN getAutomaticBackupCadence is called THEN EVERY_CHANGE is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.BACKUP_CADENCE] = "2" }
         assertThat(settings.getAutomaticBackupCadence()).isEqualTo(BackupCadence.EVERY_CHANGE)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings and a valid language pref WHEN getLocale is called THEN that locale is returned`() {
+    fun `GIVEN RealPresentlySettings and a valid language pref WHEN getLocale is called THEN that locale is returned`() = runTest {
         val expected = "zh-HK"
         val settings = createSettings { it[PreferenceKey.APP_LANGUAGE] = expected }
         assertThat(settings.getLocale()).isEqualTo(expected)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN hasEnabledNotifications is called THEN value is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN hasEnabledNotifications is called THEN value is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.NOTIFS] = true }
         assertThat(settings.hasEnabledNotifications()).isTrue()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN setNotificationsEnabled is called THEN value is updated`() {
+    fun `GIVEN RealPresentlySettings WHEN setNotificationsEnabled is called THEN value is updated`() = runTest {
         val settings = createSettings()
         settings.setNotificationsEnabled(true)
-        Thread.sleep(50)
         assertThat(settings.hasEnabledNotifications()).isTrue()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN getNotificationTime is called THEN time is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN getNotificationTime is called THEN time is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.NOTIF_PREF_TIME] = "09:00" }
         assertThat(settings.getNotificationTime()).isEqualTo(LocalTime.of(9, 0))
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN setNotificationTime is called THEN time is updated`() {
+    fun `GIVEN RealPresentlySettings WHEN setNotificationTime is called THEN time is updated`() = runTest {
         val settings = createSettings()
         val time = LocalTime.of(6, 15)
         settings.setNotificationTime(time)
-        Thread.sleep(50)
         assertThat(settings.getNotificationTime()).isEqualTo(time)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN hasSeenReminderOnboarding is called THEN value is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN hasSeenReminderOnboarding is called THEN value is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.REMINDER_ONBOARDING_SEEN] = true }
         assertThat(settings.hasSeenReminderOnboarding()).isTrue()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN markReminderOnboardingSeen is called THEN value is set to true`() {
+    fun `GIVEN RealPresentlySettings WHEN markReminderOnboardingSeen is called THEN value is set to true`() = runTest {
         val settings = createSettings()
         settings.markReminderOnboardingSeen()
-        Thread.sleep(50)
         assertThat(settings.hasSeenReminderOnboarding()).isTrue()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN clearReminderOnboardingSeen is called THEN value is false`() {
+    fun `GIVEN RealPresentlySettings WHEN clearReminderOnboardingSeen is called THEN value is false`() = runTest {
         val settings = createSettings { it[PreferenceKey.REMINDER_ONBOARDING_SEEN] = true }
         settings.clearReminderOnboardingSeen()
-        Thread.sleep(50)
         assertThat(settings.hasSeenReminderOnboarding()).isFalse()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN hasRequestedNotificationPermission is called THEN value is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN hasRequestedNotificationPermission is called THEN value is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.NOTIFICATION_PERMISSION_REQUESTED] = true }
         assertThat(settings.hasRequestedNotificationPermission()).isTrue()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN markNotificationPermissionRequested is called THEN value is true`() {
+    fun `GIVEN RealPresentlySettings WHEN markNotificationPermissionRequested is called THEN value is true`() = runTest {
         val settings = createSettings()
         settings.markNotificationPermissionRequested()
-        Thread.sleep(50)
         assertThat(settings.hasRequestedNotificationPermission()).isTrue()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN getLinesPerEntryInTimeline is called THEN lines count is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN linesPerEntryFlow emits THEN lines count is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.LINES_PER_ENTRY_IN_TIMELINE] = 5 }
-        assertThat(settings.getLinesPerEntryInTimeline()).isEqualTo(5)
+        assertThat(settings.linesPerEntryFlow.first()).isEqualTo(5)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN shouldShowDayOfWeekInTimeline is called THEN value is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN showDayOfWeekFlow emits THEN value is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.DAY_OF_WEEK] = true }
-        assertThat(settings.shouldShowDayOfWeekInTimeline()).isTrue()
+        assertThat(settings.showDayOfWeekFlow.first()).isTrue()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN getTimelineFontScale is called THEN scale is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN timelineFontScaleFlow emits THEN scale is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.TIMELINE_FONT_SCALE] = 110 }
-        assertThat(settings.getTimelineFontScale()).isEqualTo(110)
+        assertThat(settings.timelineFontScaleFlow.first()).isEqualTo(110)
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings and no token WHEN getAccessToken is called THEN null is returned`() {
+    fun `GIVEN RealPresentlySettings and no token WHEN getAccessToken is called THEN null is returned`() = runTest {
         val settings = createSettings()
         assertThat(settings.getAccessToken()).isNull()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings AND a user that attempted to auth with Dropbox WHEN getAccessToken is called THEN null is returned`() {
+    fun `GIVEN RealPresentlySettings AND a user that attempted to auth with Dropbox WHEN getAccessToken is called THEN null is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.ACCESS_TOKEN] = "attempted" }
         assertThat(settings.getAccessToken()).isNull()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN setAccessToken is called THEN token is saved and analytics logged`() {
+    fun `GIVEN RealPresentlySettings WHEN setAccessToken is called THEN token is saved and analytics logged`() = runTest {
         val credential = DbxCredential("newToken")
         val settings = createSettings()
         settings.setAccessToken(credential)
-        Thread.sleep(50)
 
         assertThat(settings.getAccessToken()?.toString()).isEqualTo(credential.toString())
         assertThat(recordEventWasCalled).isTrue()
@@ -288,21 +269,19 @@ class PresentlySettingsTest {
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN markDropboxAuthInitiated is called THEN token is set to attempted`() {
+    fun `GIVEN RealPresentlySettings WHEN markDropboxAuthInitiated is called THEN token is set to attempted`() = runTest {
         val settings = createSettings()
         settings.markDropboxAuthInitiated()
-        Thread.sleep(50)
         assertThat(settings.wasDropboxAuthInitiated()).isTrue()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN markDropboxAuthAsCancelled is called THEN token is cleared and analytics logged`() {
+    fun `GIVEN RealPresentlySettings WHEN markDropboxAuthAsCancelled is called THEN token is cleared and analytics logged`() = runTest {
         val settings = createSettings {
             it[PreferenceKey.ACCESS_TOKEN] = "attempted"
             it[PreferenceKey.BACKUP_TOKEN] = true
         }
         settings.markDropboxAuthAsCancelled()
-        Thread.sleep(50)
 
         assertThat(settings.wasDropboxAuthInitiated()).isFalse()
         assertThat(recordEventWasCalled).isTrue()
@@ -310,15 +289,14 @@ class PresentlySettingsTest {
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN clearAccessToken is called THEN token is removed`() {
+    fun `GIVEN RealPresentlySettings WHEN clearAccessToken is called THEN token is removed`() = runTest {
         val settings = createSettings { it[PreferenceKey.ACCESS_TOKEN] = "someToken" }
         settings.clearAccessToken()
-        Thread.sleep(50)
         assertThat(settings.getAccessToken()).isNull()
     }
 
     @Test
-    fun `GIVEN RealPresentlySettings WHEN isOptedIntoAnalytics is called THEN value is returned`() {
+    fun `GIVEN RealPresentlySettings WHEN isOptedIntoAnalytics is called THEN value is returned`() = runTest {
         val settings = createSettings { it[PreferenceKey.ANALYTICS_OPT_IN_PREF] = false }
         assertThat(settings.isOptedIntoAnalytics()).isFalse()
     }

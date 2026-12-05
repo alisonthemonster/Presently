@@ -23,6 +23,7 @@ import journal.gratitude.com.gratitudejournal.reminders.onboarding.ui.DayOneDial
 import journal.gratitude.com.gratitudejournal.reminders.onboarding.ui.ReminderOnboardingFragment
 import journal.gratitude.com.gratitudejournal.ui.entry.EntryFragment
 import journal.gratitude.com.gratitudejournal.ui.timeline.TimelineFragment
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -53,7 +54,7 @@ class DayOneDialogFragmentInstrumentedTest {
     fun setUp() {
         hiltRule.inject()
         repository.entriesDatabase.clear()
-        settings.clearReminderOnboardingSeen()
+        runBlocking { settings.clearReminderOnboardingSeen() }
         analytics.reset()
     }
 
@@ -76,7 +77,7 @@ class DayOneDialogFragmentInstrumentedTest {
         }
 
         assertCurrentFragmentIs<TimelineFragment>()
-        assertThat(settings.hasSeenReminderOnboarding()).isFalse()
+        assertThat(runBlocking { settings.hasSeenReminderOnboarding() }).isFalse()
         assertThat(analytics.recordedEvents).contains(REMINDER_ONBOARDING_PROMPT_DISMISSED)
     }
 
@@ -100,7 +101,7 @@ class DayOneDialogFragmentInstrumentedTest {
         }
 
         assertCurrentFragmentIs<ReminderOnboardingFragment>()
-        assertThat(settings.hasSeenReminderOnboarding()).isTrue()
+        assertThat(runBlocking { settings.hasSeenReminderOnboarding() }).isTrue()
         assertThat(analytics.recordedEvents).contains(REMINDER_ONBOARDING_PROMPT_ACCEPTED)
         assertThat(analytics.recordedEvents).doesNotContain(REMINDER_ONBOARDING_PROMPT_DISMISSED)
     }

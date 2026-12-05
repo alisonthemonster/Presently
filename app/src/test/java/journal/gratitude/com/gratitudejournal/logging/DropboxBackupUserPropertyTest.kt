@@ -6,6 +6,7 @@ import com.nhaarman.mockitokotlin2.doReturn
 import com.nhaarman.mockitokotlin2.mock
 import journal.gratitude.com.gratitudejournal.settings.BackupCadence
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
+import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
 class DropboxBackupUserPropertyTest {
@@ -36,10 +37,10 @@ class DropboxBackupUserPropertyTest {
     }
 
     @Test
-    fun `a connected user is reported with their cadence`() {
+    fun `a connected user is reported with their cadence`() = runTest {
         val settings = mock<PresentlySettings> {
-            on { getAccessToken() } doReturn DbxCredential("token")
-            on { getAutomaticBackupCadence() } doReturn BackupCadence.WEEKLY
+            onBlocking { getAccessToken() } doReturn DbxCredential("token")
+            onBlocking { getAutomaticBackupCadence() } doReturn BackupCadence.WEEKLY
         }
         val analytics = RecordingLogger()
 
@@ -49,10 +50,10 @@ class DropboxBackupUserPropertyTest {
     }
 
     @Test
-    fun `a user without a token is reported as off`() {
+    fun `a user without a token is reported as off`() = runTest {
         val settings = mock<PresentlySettings> {
-            on { getAccessToken() } doReturn null
-            on { getAutomaticBackupCadence() } doReturn BackupCadence.DAILY
+            onBlocking { getAccessToken() } doReturn null
+            onBlocking { getAutomaticBackupCadence() } doReturn BackupCadence.DAILY
         }
         val analytics = RecordingLogger()
 
