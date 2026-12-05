@@ -14,6 +14,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.fragment.app.Fragment
+import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import journal.gratitude.com.gratitudejournal.logging.AnalyticsLogger
 import journal.gratitude.com.gratitudejournal.logging.CrashReporter
@@ -25,6 +26,7 @@ import journal.gratitude.com.gratitudejournal.databinding.FragmentThemeBinding
 import journal.gratitude.com.gratitudejournal.model.Designer
 import journal.gratitude.com.gratitudejournal.model.OPENED_PRIVACY_POLICY
 import journal.gratitude.com.gratitudejournal.model.Theme
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -39,10 +41,12 @@ class ThemeFragment : Fragment() {
 
     private var listener = object : OnThemeSelectedListener {
         override fun onThemeSelected(theme: String) {
-            settings.setTheme(theme)
+            viewLifecycleOwner.lifecycleScope.launch {
+                settings.setTheme(theme)
 
-            parentFragmentManager.popBackStack()
-            activity?.recreate()
+                parentFragmentManager.popBackStack()
+                activity?.recreate()
+            }
         }
 
         override fun onDesignerClicked(designer: Designer) {

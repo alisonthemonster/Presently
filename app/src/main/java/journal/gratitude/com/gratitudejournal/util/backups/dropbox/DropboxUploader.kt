@@ -51,7 +51,7 @@ class DropboxUploader(val context: Context, val settings: PresentlySettings):
 
     companion object {
 
-        fun authorizeDropboxAccess(context: Context, settings: PresentlySettings) {
+        suspend fun authorizeDropboxAccess(context: Context, settings: PresentlySettings) {
             settings.markDropboxAuthInitiated()
 
             val clientIdentifier = "PresentlyAndroid/${BuildConfig.VERSION_NAME}"

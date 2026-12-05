@@ -15,6 +15,8 @@ import journal.gratitude.com.gratitudejournal.testUtils.MainDispatcherRule
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -446,44 +448,51 @@ class ReminderOnboardingViewModelTest {
         var reminderOnboardingSeenValue = false
         var notificationPermissionRequestedValue = false
 
+        override val currentThemeFlow: Flow<String> = MutableStateFlow("original")
+        override val showQuoteFlow: Flow<Boolean> = MutableStateFlow(true)
+        override val linesPerEntryFlow: Flow<Int> = MutableStateFlow(10)
+        override val showDayOfWeekFlow: Flow<Boolean> = MutableStateFlow(false)
+        override val timelineFontScaleFlow: Flow<Int> = MutableStateFlow(100)
+        override val firstDayOfWeekFlow: Flow<Int> = MutableStateFlow(Calendar.MONDAY)
+        override val biometricsEnabledFlow: Flow<Boolean> = MutableStateFlow(false)
+        override val notificationsEnabledFlow: Flow<Boolean> = MutableStateFlow(false)
+        override val notificationTimeFlow: Flow<LocalTime> = MutableStateFlow(LocalTime.parse("21:00"))
+        override val automaticBackupCadenceFlow: Flow<BackupCadence> = MutableStateFlow(BackupCadence.DAILY)
+        override val isOptedIntoAnalyticsFlow: Flow<Boolean> = MutableStateFlow(true)
+
         override fun getCurrentTheme(): String = "original"
-        override fun setTheme(themeName: String) = Unit
+        override suspend fun setTheme(themeName: String) = Unit
         override fun isBiometricsEnabled(): Boolean = false
         override fun shouldLockApp(): Boolean = false
-        override fun setOnPauseTime() = Unit
-        override fun getFirstDayOfWeek(): Int = Calendar.MONDAY
-        override fun shouldShowQuote(): Boolean = true
-        override fun getAutomaticBackupCadence(): BackupCadence = BackupCadence.DAILY
-        override fun getLocale(): String = "en-US"
-        override fun hasEnabledNotifications(): Boolean = notificationsEnabledValue
-        override fun setNotificationsEnabled(enabled: Boolean) {
+        override suspend fun setOnPauseTime() = Unit
+        override suspend fun getAutomaticBackupCadence(): BackupCadence = BackupCadence.DAILY
+        override suspend fun getLocale(): String = "en-US"
+        override suspend fun hasEnabledNotifications(): Boolean = notificationsEnabledValue
+        override suspend fun setNotificationsEnabled(enabled: Boolean) {
             notificationsEnabledValue = enabled
         }
-        override fun getNotificationTime(): LocalTime = notificationTimeValue
-        override fun setNotificationTime(time: LocalTime) {
+        override suspend fun getNotificationTime(): LocalTime = notificationTimeValue
+        override suspend fun setNotificationTime(time: LocalTime) {
             notificationTimeValue = time
         }
         override fun hasUserDisabledAlarmReminders(context: Context): Boolean = false
-        override fun hasSeenReminderOnboarding(): Boolean = reminderOnboardingSeenValue
-        override fun markReminderOnboardingSeen() {
+        override suspend fun hasSeenReminderOnboarding(): Boolean = reminderOnboardingSeenValue
+        override suspend fun markReminderOnboardingSeen() {
             reminderOnboardingSeenValue = true
         }
-        override fun clearReminderOnboardingSeen() {
+        override suspend fun clearReminderOnboardingSeen() {
             reminderOnboardingSeenValue = false
         }
-        override fun hasRequestedNotificationPermission(): Boolean = notificationPermissionRequestedValue
-        override fun markNotificationPermissionRequested() {
+        override suspend fun hasRequestedNotificationPermission(): Boolean = notificationPermissionRequestedValue
+        override suspend fun markNotificationPermissionRequested() {
             notificationPermissionRequestedValue = true
         }
-        override fun getLinesPerEntryInTimeline(): Int = 10
-        override fun shouldShowDayOfWeekInTimeline(): Boolean = false
-        override fun getTimelineFontScale(): Int = 100
-        override fun getAccessToken(): DbxCredential? = null
-        override fun setAccessToken(newToken: DbxCredential) = Unit
-        override fun wasDropboxAuthInitiated(): Boolean = false
-        override fun markDropboxAuthAsCancelled() = Unit
-        override fun markDropboxAuthInitiated() = Unit
-        override fun clearAccessToken() = Unit
-        override fun isOptedIntoAnalytics(): Boolean = true
+        override suspend fun getAccessToken(): DbxCredential? = null
+        override suspend fun setAccessToken(newToken: DbxCredential) = Unit
+        override suspend fun wasDropboxAuthInitiated(): Boolean = false
+        override suspend fun markDropboxAuthAsCancelled() = Unit
+        override suspend fun markDropboxAuthInitiated() = Unit
+        override suspend fun clearAccessToken() = Unit
+        override suspend fun isOptedIntoAnalytics(): Boolean = true
     }
 }

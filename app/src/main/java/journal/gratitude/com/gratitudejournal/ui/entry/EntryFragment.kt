@@ -143,13 +143,16 @@ class EntryFragment : Fragment() {
     }
 
     private fun backupEntryIfNeeded() {
-        val dbxCredential = settings.getAccessToken()
-        val cadence = settings.getAutomaticBackupCadence()
-        if (dbxCredential != null && cadence == BackupCadence.EVERY_CHANGE) {
-            val uploadWorkRequest = OneTimeWorkRequestBuilder<UploadToCloudWorker>()
-                .addTag(DropboxUploader.PRESENTLY_BACKUP)
-                .build()
-            WorkManager.getInstance(requireContext()).enqueue(uploadWorkRequest)
+        val appContext = requireContext().applicationContext
+        requireActivity().lifecycleScope.launch {
+            val dbxCredential = settings.getAccessToken()
+            val cadence = settings.getAutomaticBackupCadence()
+            if (dbxCredential != null && cadence == BackupCadence.EVERY_CHANGE) {
+                val uploadWorkRequest = OneTimeWorkRequestBuilder<UploadToCloudWorker>()
+                    .addTag(DropboxUploader.PRESENTLY_BACKUP)
+                    .build()
+                WorkManager.getInstance(appContext).enqueue(uploadWorkRequest)
+            }
         }
     }
 

@@ -1,6 +1,7 @@
 package journal.gratitude.com.gratitudejournal.reminders.onboarding.ui
 
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import journal.gratitude.com.gratitudejournal.logging.AnalyticsLogger
 import journal.gratitude.com.gratitudejournal.logging.REMINDER_ONBOARDING_ADVANCED
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.time.LocalTime
 import javax.inject.Inject
 
@@ -34,9 +36,7 @@ class ReminderOnboardingViewModel @Inject constructor(
     private val buildReminderOnboardingSteps: BuildReminderOnboardingStepsUseCase
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(
-        ReminderOnboardingState(selectedTime = repository.getNotificationTime())
-    )
+    private val _state = MutableStateFlow(ReminderOnboardingState())
     val state: StateFlow<ReminderOnboardingState> = _state.asStateFlow()
 
     private val _effects = MutableSharedFlow<ReminderOnboardingEffect>(
@@ -47,6 +47,16 @@ class ReminderOnboardingViewModel @Inject constructor(
 
     private lateinit var permissionSnapshot: ReminderPermissionSnapshot
     private var completed = false
+    private var hasUserEditedTime = false
+
+    init {
+        viewModelScope.launch {
+            val savedTime = repository.getNotificationTime()
+            if (!hasUserEditedTime) {
+                _state.update { it.copy(selectedTime = savedTime) }
+            }
+        }
+    }
 
     fun start(snapshot: ReminderPermissionSnapshot) {
         permissionSnapshot = snapshot
@@ -55,7 +65,9 @@ class ReminderOnboardingViewModel @Inject constructor(
             return
         }
 
-        repository.markReminderOnboardingSeen()
+        viewModelScope.launch {
+            repository.markReminderOnboardingSeen()
+        }
         analytics.recordEvent(REMINDER_ONBOARDING_VIEWED)
 
         _state.update {
@@ -68,12 +80,15 @@ class ReminderOnboardingViewModel @Inject constructor(
     }
 
     fun onTimeChanged(time: LocalTime) {
+        hasUserEditedTime = true
         _state.update { it.copy(selectedTime = time) }
     }
 
     fun onTimeSaved() {
-        val state = _state.value
-        repository.setNotificationTime(state.selectedTime)
+        val selectedTime = _state.value.selectedTime
+        viewModelScope.launch {
+            repository.setNotificationTime(selectedTime)
+        }
         recordStepCompleted(ReminderOnboardingStep.TIME)
         moveFromTimeStep()
     }
@@ -195,9 +210,11 @@ class ReminderOnboardingViewModel @Inject constructor(
 
     private fun showSuccess() {
         if (!completed) {
-            repository.enableAndScheduleReminders()
-            analytics.recordEvent(REMINDER_ONBOARDING_COMPLETED)
             completed = true
+            analytics.recordEvent(REMINDER_ONBOARDING_COMPLETED)
+            viewModelScope.launch {
+                repository.enableAndScheduleReminders()
+            }
         }
         if (_state.value.currentStep != ReminderOnboardingStep.SUCCESS) {
             recordStepViewed(ReminderOnboardingStep.SUCCESS)

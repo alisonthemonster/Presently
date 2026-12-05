@@ -2,67 +2,90 @@ package journal.gratitude.com.gratitudejournal.settings
 
 import android.content.Context
 import com.dropbox.core.oauth.DbxCredential
+import kotlinx.coroutines.flow.Flow
 import java.time.LocalTime
 
 interface PresentlySettings {
 
-    fun getCurrentTheme(): String
+    // Reactive Flows (for UI & ViewModels)
 
-    fun setTheme(themeName: String)
+    val currentThemeFlow: Flow<String>
+
+    val showQuoteFlow: Flow<Boolean>
+
+    val linesPerEntryFlow: Flow<Int>
+
+    val showDayOfWeekFlow: Flow<Boolean>
+
+    val timelineFontScaleFlow: Flow<Int>
+
+    val firstDayOfWeekFlow: Flow<Int>
+
+    val biometricsEnabledFlow: Flow<Boolean>
+
+    val notificationsEnabledFlow: Flow<Boolean>
+
+    val notificationTimeFlow: Flow<LocalTime>
+
+    val automaticBackupCadenceFlow: Flow<BackupCadence>
+
+    val isOptedIntoAnalyticsFlow: Flow<Boolean>
+
+    // Blocking reads (kept synchronous where needed immediately at startup/app-lock)
+
+    fun getCurrentTheme(): String
 
     fun isBiometricsEnabled(): Boolean
 
     fun shouldLockApp(): Boolean
 
-    fun setOnPauseTime()
+    // One-off reads (suspend)
 
-    fun getFirstDayOfWeek(): Int
+    suspend fun getAutomaticBackupCadence(): BackupCadence
 
-    fun shouldShowQuote(): Boolean
+    suspend fun getLocale(): String
 
-    fun getAutomaticBackupCadence(): BackupCadence
+    suspend fun hasEnabledNotifications(): Boolean
 
-    fun getLocale(): String
+    suspend fun getNotificationTime(): LocalTime
 
-    fun hasEnabledNotifications(): Boolean
+    suspend fun hasSeenReminderOnboarding(): Boolean
 
-    fun setNotificationsEnabled(enabled: Boolean)
+    suspend fun hasRequestedNotificationPermission(): Boolean
 
-    fun getNotificationTime(): LocalTime
+    suspend fun getAccessToken(): DbxCredential?
 
-    fun setNotificationTime(time: LocalTime)
+    suspend fun wasDropboxAuthInitiated(): Boolean
+
+    suspend fun isOptedIntoAnalytics(): Boolean
+
+    // Writes (suspend)
+
+    suspend fun setTheme(themeName: String)
+
+    suspend fun setOnPauseTime()
+
+    suspend fun setNotificationsEnabled(enabled: Boolean)
+
+    suspend fun setNotificationTime(time: LocalTime)
+
+    suspend fun markReminderOnboardingSeen()
+
+    suspend fun clearReminderOnboardingSeen()
+
+    suspend fun markNotificationPermissionRequested()
+
+    suspend fun setAccessToken(newToken: DbxCredential)
+
+    suspend fun markDropboxAuthInitiated()
+
+    suspend fun markDropboxAuthAsCancelled()
+
+    suspend fun clearAccessToken()
+
+    // Non-DataStore check (reads system AlarmManager rather than stored settings)
 
     fun hasUserDisabledAlarmReminders(context: Context): Boolean
-
-    fun hasSeenReminderOnboarding(): Boolean
-
-    fun markReminderOnboardingSeen()
-
-    fun clearReminderOnboardingSeen()
-
-    fun hasRequestedNotificationPermission(): Boolean
-
-    fun markNotificationPermissionRequested()
-
-    fun getLinesPerEntryInTimeline(): Int
-
-    fun shouldShowDayOfWeekInTimeline(): Boolean
-
-    fun getTimelineFontScale(): Int
-
-    fun getAccessToken(): DbxCredential?
-
-    fun setAccessToken(newToken: DbxCredential)
-
-    fun wasDropboxAuthInitiated(): Boolean
-
-    fun markDropboxAuthAsCancelled()
-
-    fun markDropboxAuthInitiated()
-
-    fun clearAccessToken()
-
-    fun isOptedIntoAnalytics(): Boolean
 }
 
 enum class BackupCadence(val index: Int, val string: String) {

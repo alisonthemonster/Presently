@@ -23,6 +23,8 @@ import journal.gratitude.com.gratitudejournal.settings.RealBackupStatusStore
 import journal.gratitude.com.gratitudejournal.util.backups.status.UploadFailure
 import journal.gratitude.com.gratitudejournal.util.backups.status.UploadFailureType
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import journal.gratitude.com.gratitudejournal.model.CloudUploadResult
 import journal.gratitude.com.gratitudejournal.model.Entry
 import journal.gratitude.com.gratitudejournal.model.UploadError
@@ -30,7 +32,6 @@ import journal.gratitude.com.gratitudejournal.model.UploadSuccess
 import journal.gratitude.com.gratitudejournal.repository.EntryRepository
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.CloudProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -121,37 +122,44 @@ class UploaderTest {
     private var wasAccessTokenCleared = false
 
     private val settings = object : PresentlySettings {
-        override fun getAccessToken(): DbxCredential? = null
-        override fun clearAccessToken() {
+        override val currentThemeFlow: Flow<String> = emptyFlow()
+        override val showQuoteFlow: Flow<Boolean> = emptyFlow()
+        override val linesPerEntryFlow: Flow<Int> = emptyFlow()
+        override val showDayOfWeekFlow: Flow<Boolean> = emptyFlow()
+        override val timelineFontScaleFlow: Flow<Int> = emptyFlow()
+        override val firstDayOfWeekFlow: Flow<Int> = emptyFlow()
+        override val biometricsEnabledFlow: Flow<Boolean> = emptyFlow()
+        override val notificationsEnabledFlow: Flow<Boolean> = emptyFlow()
+        override val notificationTimeFlow: Flow<LocalTime> = emptyFlow()
+        override val automaticBackupCadenceFlow: Flow<BackupCadence> = emptyFlow()
+        override val isOptedIntoAnalyticsFlow: Flow<Boolean> = emptyFlow()
+
+        override suspend fun getAccessToken(): DbxCredential? = null
+        override suspend fun clearAccessToken() {
             wasAccessTokenCleared = true
         }
-        override fun setAccessToken(newToken: DbxCredential) = fail("Not needed in this test")
+        override suspend fun setAccessToken(newToken: DbxCredential) = fail("Not needed in this test")
         override fun getCurrentTheme(): String = fail("Not needed in this test")
-        override fun setTheme(themeName: String) = fail("Not needed in this test")
+        override suspend fun setTheme(themeName: String) = fail("Not needed in this test")
         override fun isBiometricsEnabled(): Boolean = fail("Not needed in this test")
         override fun shouldLockApp(): Boolean = fail("Not needed in this test")
-        override fun setOnPauseTime() = fail("Not needed in this test")
-        override fun getFirstDayOfWeek(): Int = fail("Not needed in this test")
-        override fun shouldShowQuote(): Boolean = fail("Not needed in this test")
-        override fun getAutomaticBackupCadence(): BackupCadence = fail("Not needed in this test")
-        override fun getLocale(): String = fail("Not needed in this test")
-        override fun hasEnabledNotifications(): Boolean = fail("Not needed in this test")
-        override fun setNotificationsEnabled(enabled: Boolean) = fail("Not needed in this test")
-        override fun getNotificationTime(): LocalTime = fail("Not needed in this test")
-        override fun setNotificationTime(time: LocalTime) = fail("Not needed in this test")
+        override suspend fun setOnPauseTime() = fail("Not needed in this test")
+        override suspend fun getAutomaticBackupCadence(): BackupCadence = fail("Not needed in this test")
+        override suspend fun getLocale(): String = fail("Not needed in this test")
+        override suspend fun hasEnabledNotifications(): Boolean = fail("Not needed in this test")
+        override suspend fun setNotificationsEnabled(enabled: Boolean) = fail("Not needed in this test")
+        override suspend fun getNotificationTime(): LocalTime = fail("Not needed in this test")
+        override suspend fun setNotificationTime(time: LocalTime) = fail("Not needed in this test")
         override fun hasUserDisabledAlarmReminders(context: Context): Boolean = fail("Not needed in this test")
-        override fun hasSeenReminderOnboarding(): Boolean = fail("Not needed in this test")
-        override fun markReminderOnboardingSeen() = fail("Not needed in this test")
-        override fun clearReminderOnboardingSeen() = fail("Not needed in this test")
-        override fun hasRequestedNotificationPermission(): Boolean = fail("Not needed in this test")
-        override fun markNotificationPermissionRequested() = fail("Not needed in this test")
-        override fun getLinesPerEntryInTimeline(): Int = fail("Not needed in this test")
-        override fun shouldShowDayOfWeekInTimeline(): Boolean = fail("Not needed in this test")
-        override fun getTimelineFontScale(): Int = fail("Not needed in this test")
-        override fun wasDropboxAuthInitiated(): Boolean = fail("Not needed in this test")
-        override fun markDropboxAuthAsCancelled() = fail("Not needed in this test")
-        override fun markDropboxAuthInitiated() = fail("Not needed in this test")
-        override fun isOptedIntoAnalytics(): Boolean = fail("Not needed in this test")
+        override suspend fun hasSeenReminderOnboarding(): Boolean = fail("Not needed in this test")
+        override suspend fun markReminderOnboardingSeen() = fail("Not needed in this test")
+        override suspend fun clearReminderOnboardingSeen() = fail("Not needed in this test")
+        override suspend fun hasRequestedNotificationPermission(): Boolean = fail("Not needed in this test")
+        override suspend fun markNotificationPermissionRequested() = fail("Not needed in this test")
+        override suspend fun wasDropboxAuthInitiated(): Boolean = fail("Not needed in this test")
+        override suspend fun markDropboxAuthAsCancelled() = fail("Not needed in this test")
+        override suspend fun markDropboxAuthInitiated() = fail("Not needed in this test")
+        override suspend fun isOptedIntoAnalytics(): Boolean = fail("Not needed in this test")
     }
 
     @Test

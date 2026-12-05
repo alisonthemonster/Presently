@@ -22,6 +22,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.*
@@ -79,6 +81,7 @@ class SettingsFragment : PreferenceFragmentCompat(),
 
     @Inject lateinit var repository: EntryRepository
     @Inject lateinit var settings: PresentlySettings
+    @Inject lateinit var dataStore: DataStore<Preferences>
     @Inject lateinit var backupStatusStore: BackupStatusStore
     private val manualExportRecorder by lazy { ManualExportRecorder(backupStatusStore, analytics) }
     @Inject lateinit var analytics: AnalyticsLogger
@@ -89,14 +92,16 @@ class SettingsFragment : PreferenceFragmentCompat(),
 
     private val notificationPermissionLauncher =
         registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.RequestPermission()) { isGranted ->
-            if (isGranted) {
-                settings.setNotificationsEnabled(true)
-                NotificationScheduler().configureNotifications(requireContext(), settings)
-            } else {
-                settings.setNotificationsEnabled(false)
-                findPreference<SwitchPreference>(NOTIFS)?.isChecked = false
+            lifecycleScope.launch {
+                if (isGranted) {
+                    settings.setNotificationsEnabled(true)
+                    NotificationScheduler().configureNotifications(requireContext(), settings)
+                } else {
+                    settings.setNotificationsEnabled(false)
+                    findPreference<SwitchPreference>(NOTIFS)?.isChecked = false
+                }
+                refreshReminderPreferences()
             }
-            refreshReminderPreferences()
         }
 
     override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
@@ -122,6 +127,9 @@ class SettingsFragment : PreferenceFragmentCompat(),
             this
         ) { _, _ -> eraseAllEntries() }
 
+        preferenceManager.preferenceDataStore = DataStorePreferenceDataStore(dataStore, lifecycleScope) { key ->
+            onSharedPreferenceChanged(null, key)
+        }
 
         setPreferencesFromResource(R.xml.preferences, rootKey)
 
@@ -179,7 +187,7 @@ class SettingsFragment : PreferenceFragmentCompat(),
         val cadencePref = (findPreference<Preference>(BACKUP_CADENCE) as ListPreference)
 
         dropbox?.setOnPreferenceClickListener {
-            val wantsToLogin = preferenceScreen.sharedPreferences?.getBoolean(BACKUP_TOKEN, false) ?: false
+            val wantsToLogin = findPreference<SwitchPreference>(BACKUP_TOKEN)?.isChecked ?: false
             if (!wantsToLogin) {
                 analytics.recordEvent(DROPBOX_DEAUTH)
                 lifecycleScope.launch {
@@ -189,30 +197,34 @@ class SettingsFragment : PreferenceFragmentCompat(),
                 }
             } else {
                 analytics.recordEvent(DROPBOX_AUTH_ATTEMPT)
-                try {
-                    val appKey = BuildConfig.DROPBOX_APP_KEY
-                    val manifestCheckPassed =
-                        AuthActivity.checkAppBeforeAuth(requireContext(), appKey, false)
-                    if (!manifestCheckPassed) {
-                        val exception = IllegalStateException(
-                            "Dropbox manifest/auth precheck failed before auth start"
-                        )
+                lifecycleScope.launch {
+                    try {
+                        val appKey = BuildConfig.DROPBOX_APP_KEY
+                        val manifestCheckPassed =
+                            AuthActivity.checkAppBeforeAuth(requireContext(), appKey, false)
+                        if (!manifestCheckPassed) {
+                            val exception = IllegalStateException(
+                                "Dropbox manifest/auth precheck failed before auth start"
+                            )
+                            crashReporter.logHandledException(exception)
+                            Toast.makeText(context, R.string.dropbox_auth_failed, Toast.LENGTH_SHORT).show()
+                            return@launch
+                        }
+                        DropboxUploader.authorizeDropboxAccess(requireContext(), settings)
+                    } catch (exception: Exception) {
                         crashReporter.logHandledException(exception)
                         Toast.makeText(context, R.string.dropbox_auth_failed, Toast.LENGTH_SHORT).show()
-                        return@setOnPreferenceClickListener true
                     }
-                    DropboxUploader.authorizeDropboxAccess(requireContext(), settings)
-                } catch (exception: Exception) {
-                    crashReporter.logHandledException(exception)
-                    Toast.makeText(context, R.string.dropbox_auth_failed, Toast.LENGTH_SHORT).show()
                 }
             }
             true
         }
 
-        val cadence = settings.getAutomaticBackupCadence()
-        val index = cadence.index
-        cadencePref.setValueIndex(index)
+        lifecycleScope.launch {
+            val cadence = settings.getAutomaticBackupCadence()
+            val index = cadence.index
+            cadencePref.setValueIndex(index)
+        }
         val oneTimeExport = findPreference<Preference>(ONE_TIME_EXPORT_PREF)
         oneTimeExport?.setOnPreferenceClickListener {
             createFileOnDevice()
@@ -255,7 +267,9 @@ class SettingsFragment : PreferenceFragmentCompat(),
             true
         }
 
-        refreshReminderPreferences()
+        lifecycleScope.launch {
+            refreshReminderPreferences()
+        }
     }
 
     override fun onResume() {
@@ -264,31 +278,33 @@ class SettingsFragment : PreferenceFragmentCompat(),
 
         // Set up a listener whenever a key changes
         prefs?.registerOnSharedPreferenceChangeListener(this)
-        syncReminderPreferencesWithSystemState()
-        refreshReminderPreferences()
+        lifecycleScope.launch {
+            syncReminderPreferencesWithSystemState()
+            refreshReminderPreferences()
 
-        // If we just resumed after launching the Dropbox activity
-        if (settings.wasDropboxAuthInitiated()) {
-            val token = Auth.getDbxCredential() //get token from Dropbox Auth activity
-            if (token == null) {
-                //user started to auth and didn't succeed
-                val exception = IllegalStateException(
-                    "Dropbox auth resumed without a credential. data=${activity?.intent?.data}"
-                )
-                crashReporter.logHandledException(exception)
-                settings.markDropboxAuthAsCancelled()
-                Toast.makeText(context, R.string.dropbox_auth_failed, Toast.LENGTH_SHORT).show()
-                activity?.recreate()
-            } else {
-                settings.setAccessToken(token)
-                backupStatusStore.recordDropboxConnected()
-                createDropboxUploaderWorker(settings.getAutomaticBackupCadence())
-                cancelDropboxFailureNotifications() //now that user has auth'd cancel any notifs about previous failure
+            // If we just resumed after launching the Dropbox activity
+            if (settings.wasDropboxAuthInitiated()) {
+                val token = Auth.getDbxCredential() //get token from Dropbox Auth activity
+                if (token == null) {
+                    //user started to auth and didn't succeed
+                    val exception = IllegalStateException(
+                        "Dropbox auth resumed without a credential. data=${activity?.intent?.data}"
+                    )
+                    crashReporter.logHandledException(exception)
+                    settings.markDropboxAuthAsCancelled()
+                    Toast.makeText(context, R.string.dropbox_auth_failed, Toast.LENGTH_SHORT).show()
+                    activity?.recreate()
+                } else {
+                    settings.setAccessToken(token)
+                    backupStatusStore.recordDropboxConnected()
+                    createDropboxUploaderWorker(settings.getAutomaticBackupCadence())
+                    cancelDropboxFailureNotifications() //now that user has auth'd cancel any notifs about previous failure
+                }
             }
         }
     }
 
-    private fun refreshReminderPreferences() {
+    private suspend fun refreshReminderPreferences() {
         val hasDisabledAlarmReminders = settings.hasUserDisabledAlarmReminders(requireContext())
         val hasDisabledSystemNotifications = !NotificationManagerCompat.from(requireContext()).areNotificationsEnabled()
         val remindersEnabled = settings.hasEnabledNotifications() && !hasDisabledSystemNotifications
@@ -306,7 +322,7 @@ class SettingsFragment : PreferenceFragmentCompat(),
         troubleshooter?.isVisible = hasAnyNotificationPermissionSet()
     }
 
-    private fun syncReminderPreferencesWithSystemState() {
+    private suspend fun syncReminderPreferencesWithSystemState() {
         val notificationsEnabledInSystem =
             NotificationManagerCompat.from(requireContext()).areNotificationsEnabled()
 
@@ -333,7 +349,7 @@ class SettingsFragment : PreferenceFragmentCompat(),
         }
     }
 
-    private fun openNotificationPermissionSettings() {
+    private suspend fun openNotificationPermissionSettings() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !hasNotificationPermission()) {
             val shouldRequestInApp =
                 !settings.hasRequestedNotificationPermission() ||
@@ -385,7 +401,7 @@ class SettingsFragment : PreferenceFragmentCompat(),
             ) == PackageManager.PERMISSION_GRANTED
     }
 
-    private fun hasAnyNotificationPermissionSet(): Boolean {
+    private suspend fun hasAnyNotificationPermissionSet(): Boolean {
         if (!settings.hasEnabledNotifications()) {
             return false
         }
@@ -403,20 +419,22 @@ class SettingsFragment : PreferenceFragmentCompat(),
     override fun onSharedPreferenceChanged(sharedPreferences: SharedPreferences?, key: String?) {
         when (key) {
             NOTIFS -> {
-                val notifsTurnedOn = settings.hasEnabledNotifications()
-                if (notifsTurnedOn) {
-                    if (
-                        hasNotificationPermission() &&
-                        NotificationManagerCompat.from(requireContext()).areNotificationsEnabled()
-                    ) {
-                        NotificationScheduler().configureNotifications(requireContext(), settings)
-                        refreshReminderPreferences()
+                lifecycleScope.launch {
+                    val notifsTurnedOn = settings.hasEnabledNotifications()
+                    if (notifsTurnedOn) {
+                        if (
+                            hasNotificationPermission() &&
+                            NotificationManagerCompat.from(requireContext()).areNotificationsEnabled()
+                        ) {
+                            NotificationScheduler().configureNotifications(requireContext(), settings)
+                            refreshReminderPreferences()
+                        } else {
+                            openNotificationPermissionSettings()
+                        }
                     } else {
-                        openNotificationPermissionSettings()
+                        NotificationScheduler().disableNotifications(requireContext())
+                        analytics.recordEvent(CANCELLED_NOTIFS)
                     }
-                } else {
-                    NotificationScheduler().disableNotifications(requireContext())
-                    analytics.recordEvent(CANCELLED_NOTIFS)
                 }
             }
             FINGERPRINT -> {
@@ -428,24 +446,30 @@ class SettingsFragment : PreferenceFragmentCompat(),
                 }
             }
             BACKUP_CADENCE -> {
-                //todo test cadence works properly with dropbox
-                val cadence = settings.getAutomaticBackupCadence()
-                analytics.recordSelectEvent(cadence.string, "cadence")
-                analytics.updateDropboxBackupProperty(settings)
-                createDropboxUploaderWorker(cadence)
+                lifecycleScope.launch {
+                    //todo test cadence works properly with dropbox
+                    val cadence = settings.getAutomaticBackupCadence()
+                    analytics.recordSelectEvent(cadence.string, "cadence")
+                    analytics.updateDropboxBackupProperty(settings)
+                    createDropboxUploaderWorker(cadence)
+                }
             }
             APP_LANGUAGE -> {
-                val language = settings.getLocale()
-                updateLanguage(language)
+                lifecycleScope.launch {
+                    val language = settings.getLocale()
+                    updateLanguage(language)
+                }
             }
             ANALYTICS_OPT_IN_PREF -> {
-                val isOptedIn = settings.isOptedIntoAnalytics()
-                if (isOptedIn) {
-                    analytics.optIntoAnalytics()
-                    Toast.makeText(context, R.string.analytics_opt_in_success, Toast.LENGTH_SHORT).show()
-                } else {
-                    analytics.optOutOfAnalytics()
-                    Toast.makeText(context, R.string.analytics_opt_out_success, Toast.LENGTH_SHORT).show()
+                lifecycleScope.launch {
+                    val isOptedIn = settings.isOptedIntoAnalytics()
+                    if (isOptedIn) {
+                        analytics.optIntoAnalytics()
+                        Toast.makeText(context, R.string.analytics_opt_in_success, Toast.LENGTH_SHORT).show()
+                    } else {
+                        analytics.optOutOfAnalytics()
+                        Toast.makeText(context, R.string.analytics_opt_out_success, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }

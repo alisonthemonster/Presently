@@ -36,9 +36,7 @@ class EntryViewModel @Inject constructor(
         "EntryArgs are required to open EntryFragment"
     }
 
-    private val _state = MutableStateFlow(
-        EntryUiState(args).copy(showQuote = settings.shouldShowQuote())
-    )
+    private val _state = MutableStateFlow(EntryUiState(args))
     val state: StateFlow<EntryUiState> = _state.asStateFlow()
 
     private val _effects = MutableSharedFlow<EntryEffect>(
@@ -52,6 +50,11 @@ class EntryViewModel @Inject constructor(
 
     init {
         reloadEntry()
+        viewModelScope.launch {
+            settings.showQuoteFlow.collect { showQuote ->
+                _state.update { it.copy(showQuote = showQuote) }
+            }
+        }
     }
 
     fun onScreenShown() {

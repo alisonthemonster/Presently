@@ -6,6 +6,10 @@ import android.content.Context
 import android.content.Intent
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
@@ -22,8 +26,15 @@ class AlarmPermissionReceiver : BroadcastReceiver() {
         //permission for our exact alarm has changed
         if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
             //reconfigure the notification scheduling with latest permission
-            val notificationScheduler = NotificationScheduler()
-            notificationScheduler.configureNotifications(context, settings)
+            val pendingResult = goAsync()
+            val appContext = context.applicationContext
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    NotificationScheduler().configureNotifications(appContext, settings)
+                } finally {
+                    pendingResult?.finish()
+                }
+            }
         }
     }
 

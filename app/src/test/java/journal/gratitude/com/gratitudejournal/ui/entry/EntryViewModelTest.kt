@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -303,33 +304,41 @@ private class TestAnalyticsLogger : AnalyticsLogger {
 }
 
 private class TestPresentlySettings : PresentlySettings {
+    val showQuoteMutableFlow = MutableStateFlow(true)
+    override val showQuoteFlow: Flow<Boolean> = showQuoteMutableFlow
+    override val currentThemeFlow: Flow<String> = MutableStateFlow("")
+    override val linesPerEntryFlow: Flow<Int> = MutableStateFlow(3)
+    override val showDayOfWeekFlow: Flow<Boolean> = MutableStateFlow(false)
+    override val timelineFontScaleFlow: Flow<Int> = MutableStateFlow(100)
+    override val firstDayOfWeekFlow: Flow<Int> = MutableStateFlow(1)
+    override val biometricsEnabledFlow: Flow<Boolean> = MutableStateFlow(false)
+    override val notificationsEnabledFlow: Flow<Boolean> = MutableStateFlow(false)
+    override val notificationTimeFlow: Flow<LocalTime> = MutableStateFlow(LocalTime.NOON)
+    override val automaticBackupCadenceFlow: Flow<BackupCadence> = MutableStateFlow(BackupCadence.DAILY)
+    override val isOptedIntoAnalyticsFlow: Flow<Boolean> = MutableStateFlow(true)
+
     override fun getCurrentTheme(): String = ""
-    override fun setTheme(themeName: String) = Unit
+    override suspend fun setTheme(themeName: String) = Unit
     override fun isBiometricsEnabled(): Boolean = false
     override fun shouldLockApp(): Boolean = false
-    override fun setOnPauseTime() = Unit
-    override fun getFirstDayOfWeek(): Int = 1
-    override fun shouldShowQuote(): Boolean = true
-    override fun getAutomaticBackupCadence(): BackupCadence = BackupCadence.DAILY
-    override fun getLocale(): String = "en"
-    override fun hasEnabledNotifications(): Boolean = false
-    override fun setNotificationsEnabled(enabled: Boolean) = Unit
-    override fun getNotificationTime(): LocalTime = LocalTime.NOON
-    override fun setNotificationTime(time: LocalTime) = Unit
+    override suspend fun setOnPauseTime() = Unit
+    override suspend fun getAutomaticBackupCadence(): BackupCadence = BackupCadence.DAILY
+    override suspend fun getLocale(): String = "en"
+    override suspend fun hasEnabledNotifications(): Boolean = false
+    override suspend fun setNotificationsEnabled(enabled: Boolean) = Unit
+    override suspend fun getNotificationTime(): LocalTime = LocalTime.NOON
+    override suspend fun setNotificationTime(time: LocalTime) = Unit
     override fun hasUserDisabledAlarmReminders(context: android.content.Context): Boolean = false
-    override fun hasSeenReminderOnboarding(): Boolean = false
-    override fun markReminderOnboardingSeen() = Unit
-    override fun clearReminderOnboardingSeen() = Unit
-    override fun hasRequestedNotificationPermission(): Boolean = false
-    override fun markNotificationPermissionRequested() = Unit
-    override fun getLinesPerEntryInTimeline(): Int = 3
-    override fun shouldShowDayOfWeekInTimeline(): Boolean = false
-    override fun getTimelineFontScale(): Int = 100
-    override fun getAccessToken(): com.dropbox.core.oauth.DbxCredential? = null
-    override fun setAccessToken(newToken: com.dropbox.core.oauth.DbxCredential) = Unit
-    override fun wasDropboxAuthInitiated(): Boolean = false
-    override fun markDropboxAuthAsCancelled() = Unit
-    override fun markDropboxAuthInitiated() = Unit
-    override fun clearAccessToken() = Unit
-    override fun isOptedIntoAnalytics(): Boolean = true
+    override suspend fun hasSeenReminderOnboarding(): Boolean = false
+    override suspend fun markReminderOnboardingSeen() = Unit
+    override suspend fun clearReminderOnboardingSeen() = Unit
+    override suspend fun hasRequestedNotificationPermission(): Boolean = false
+    override suspend fun markNotificationPermissionRequested() = Unit
+    override suspend fun getAccessToken(): com.dropbox.core.oauth.DbxCredential? = null
+    override suspend fun setAccessToken(newToken: com.dropbox.core.oauth.DbxCredential) = Unit
+    override suspend fun wasDropboxAuthInitiated(): Boolean = false
+    override suspend fun markDropboxAuthAsCancelled() = Unit
+    override suspend fun markDropboxAuthInitiated() = Unit
+    override suspend fun clearAccessToken() = Unit
+    override suspend fun isOptedIntoAnalytics(): Boolean = true
 }

@@ -26,7 +26,7 @@ class NotificationScheduler {
     }
 
     // Called to ensure the notification is properly scheduled or cancelled
-    fun configureNotifications(context: Context, settings: PresentlySettings) {
+    suspend fun configureNotifications(context: Context, settings: PresentlySettings) {
         val hasNotificationsOn = settings.hasEnabledNotifications()
         val canPostNotifications = NotificationManagerCompat.from(context).areNotificationsEnabled()
         if (hasNotificationsOn && canPostNotifications) {

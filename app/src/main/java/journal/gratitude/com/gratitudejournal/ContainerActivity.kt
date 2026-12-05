@@ -33,6 +33,7 @@ import journal.gratitude.com.gratitudejournal.util.AppLocaleManager
 import journal.gratitude.com.gratitudejournal.util.reminders.NotificationScheduler
 import journal.gratitude.com.gratitudejournal.util.reminders.ReminderReceiver.Companion.fromNotification
 import journal.gratitude.com.gratitudejournal.widget.GratitudeQuoteWidgetReceiver
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -63,10 +64,11 @@ class ContainerActivity : AppCompatActivity() {
         createNotificationChannels()
 
         logLaunchSourceFromIntent(intent)
-        analyticsLogger.updateDropboxBackupProperty(settings)
-        analyticsLogger.updateLastBackupAgeProperty(settings, backupStatusStore)
-
-        NotificationScheduler().configureNotifications(this, settings)
+        lifecycleScope.launch {
+            analyticsLogger.updateDropboxBackupProperty(settings)
+            analyticsLogger.updateLastBackupAgeProperty(settings, backupStatusStore)
+            NotificationScheduler().configureNotifications(this@ContainerActivity, settings)
+        }
 
         maybePublishWidgetPreview()
 
@@ -149,7 +151,9 @@ class ContainerActivity : AppCompatActivity() {
     override fun onPause() {
         super.onPause()
         if (settings.isBiometricsEnabled()) {
-            settings.setOnPauseTime()
+            lifecycleScope.launch(NonCancellable) {
+                settings.setOnPauseTime()
+            }
         }
     }
 
