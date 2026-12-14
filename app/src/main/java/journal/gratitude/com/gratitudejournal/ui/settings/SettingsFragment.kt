@@ -553,7 +553,7 @@ class SettingsFragment : PreferenceFragmentCompat(),
             val browserIntent =
                 Intent(
                         Intent.ACTION_VIEW,
-                        Uri.parse("https://presently-app.firebaseapp.com/privacypolicy.html")
+                        Uri.parse("https://sites.orbitkit.io/presently/privacy")
                 )
             startActivity(browserIntent)
         } catch (activityNotFoundException: ActivityNotFoundException) {
