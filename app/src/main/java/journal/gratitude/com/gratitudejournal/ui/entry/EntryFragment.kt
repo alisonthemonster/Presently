@@ -144,7 +144,7 @@ class EntryFragment : Fragment() {
         val dbxCredential = settings.getAccessToken()
         val cadence = settings.getAutomaticBackupCadence()
         if (dbxCredential != null && cadence == BackupCadence.EVERY_CHANGE) {
-            BackupWorkRequests.enqueueOneTime(WorkManager.getInstance(requireContext()))
+            WorkManager.getInstance(requireContext()).enqueue(BackupWorkRequests.oneTime())
         }
     }
 

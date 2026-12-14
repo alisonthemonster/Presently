@@ -4,7 +4,6 @@ import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
-import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequest
@@ -22,7 +21,6 @@ import java.util.concurrent.TimeUnit
  */
 object BackupWorkRequests {
     const val BACKOFF_DELAY_SECONDS = 30L
-    const val ONE_TIME_WORK_NAME = "PRESENTLY_BACKUP_ONE_TIME"
     const val PERIODIC_WORK_NAME = "PRESENTLY_BACKUP_PERIODIC"
 
     val constraints: Constraints = Constraints.Builder()
@@ -43,21 +41,13 @@ object BackupWorkRequests {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_DELAY_SECONDS, TimeUnit.SECONDS)
             .build()
 
-    /**
-     * Enqueues an every-change upload. Several saves while offline would otherwise queue several
-     * identical full-journal uploads; REPLACE keeps one, started fresh so it exports the latest entries.
-     */
-    fun enqueueOneTime(workManager: WorkManager) {
-        workManager.enqueueUniqueWork(ONE_TIME_WORK_NAME, ExistingWorkPolicy.REPLACE, oneTime())
-    }
-
     /** Schedules backups for a newly chosen cadence. Callers cancel the previous cadence's work first. */
     fun schedule(workManager: WorkManager, cadence: BackupCadence) {
         when (cadence) {
             BackupCadence.DAILY -> enqueuePeriodic(workManager, 1)
             BackupCadence.WEEKLY -> enqueuePeriodic(workManager, 7)
             //every change so do an upload now
-            BackupCadence.EVERY_CHANGE -> enqueueOneTime(workManager)
+            BackupCadence.EVERY_CHANGE -> workManager.enqueue(oneTime())
         }
     }
 
