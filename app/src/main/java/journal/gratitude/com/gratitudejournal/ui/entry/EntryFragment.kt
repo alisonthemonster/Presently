@@ -22,7 +22,6 @@ import androidx.fragment.app.viewModels
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import dagger.hilt.android.AndroidEntryPoint
 import journal.gratitude.com.gratitudejournal.R
@@ -32,8 +31,7 @@ import journal.gratitude.com.gratitudejournal.sharing.view.SharingFragment
 import journal.gratitude.com.gratitudejournal.ui.dialog.CelebrateDialogFragment
 import journal.gratitude.com.gratitudejournal.ui.setStatusBarColorsForBackground
 import journal.gratitude.com.gratitudejournal.ui.theme.PresentlyTheme
-import journal.gratitude.com.gratitudejournal.util.backups.UploadToCloudWorker
-import journal.gratitude.com.gratitudejournal.util.backups.dropbox.DropboxUploader
+import journal.gratitude.com.gratitudejournal.util.backups.BackupWorkRequests
 import journal.gratitude.com.gratitudejournal.util.toFullString
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -146,10 +144,7 @@ class EntryFragment : Fragment() {
         val dbxCredential = settings.getAccessToken()
         val cadence = settings.getAutomaticBackupCadence()
         if (dbxCredential != null && cadence == BackupCadence.EVERY_CHANGE) {
-            val uploadWorkRequest = OneTimeWorkRequestBuilder<UploadToCloudWorker>()
-                .addTag(DropboxUploader.PRESENTLY_BACKUP)
-                .build()
-            WorkManager.getInstance(requireContext()).enqueue(uploadWorkRequest)
+            BackupWorkRequests.enqueueOneTime(WorkManager.getInstance(requireContext()))
         }
     }
 

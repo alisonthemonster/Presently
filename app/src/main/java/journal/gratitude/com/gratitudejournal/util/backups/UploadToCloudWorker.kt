@@ -14,6 +14,6 @@ class UploadToCloudWorker @AssistedInject constructor(
     private val uploader: Uploader
 ) : CoroutineWorker(appContext, workerParams) {
     override suspend fun doWork(): Result {
-        return uploader.uploadEntries(appContext)
+        return uploader.uploadEntries(appContext, runAttemptCount)
     }
 }

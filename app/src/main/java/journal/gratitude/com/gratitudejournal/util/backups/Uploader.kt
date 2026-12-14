@@ -21,6 +21,8 @@ import journal.gratitude.com.gratitudejournal.util.backups.dropbox.CloudProvider
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.DropboxUploader
 import journal.gratitude.com.gratitudejournal.util.backups.status.UploadFailureClassifier
 import journal.gratitude.com.gratitudejournal.util.backups.status.UploadFailureType
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileWriter
@@ -40,13 +42,21 @@ class RealUploader @Inject constructor(
     private val backupStatusStore: BackupStatusStore,
     private val analytics: AnalyticsLogger
 ) : Uploader {
-    override suspend fun uploadEntries(appContext: Context): ListenableWorker.Result {
+    override suspend fun uploadEntries(appContext: Context, runAttemptCount: Int): ListenableWorker.Result {
         //users connected before backup status existed get a baseline on their first run
         backupStatusStore.seedDropboxBaselineIfMissing()
 
-        //lets analytics tell "never ran" apart from "ran and failed"; also fires for an empty journal
-        analytics.recordEvent(DROPBOX_UPLOAD_ATTEMPTED)
+        //lets analytics tell "never ran" apart from "ran and failed"; also fires for an empty journal.
+        //logged once per scheduled run (not per WorkManager retry) so attempted/failed rates stay
+        //comparable with history; a run that fails then succeeds on retry counts as a success
+        if (runAttemptCount == 0) {
+            analytics.recordEvent(DROPBOX_UPLOAD_ATTEMPTED)
+        }
 
+        return uploadMutex.withLock { exportAndUpload(appContext, runAttemptCount) }
+    }
+
+    private suspend fun exportAndUpload(appContext: Context, runAttemptCount: Int): ListenableWorker.Result {
         //get items
         val items = repository.getEntries()
 
@@ -64,52 +74,59 @@ class RealUploader @Inject constructor(
             )
         }
 
-        //create csv
-        val fileExporter = FileExporter(FileWriter(file), dispatchers)
+        //finally, so a cancelled or failed run does not leave a copy of the journal in the cache
+        try {
+            //create csv
+            val fileExporter = FileExporter(FileWriter(file), dispatchers)
 
-        val csvResult = when (val csvResult = fileExporter.exportToCSV(items, file)) {
-            is CsvFileCreated -> {
-                //upload to cloud
-                when (val result = cloudProvider.uploadToCloud(csvResult.file)) {
-                    is UploadError -> {
-                        val failureType = UploadFailureClassifier.classify(result.exception)
-                        backupStatusStore.recordDropboxUploadFailure(failureType)
-                        recordUploadFailed(failureType)
-                        when (failureType) {
-                            UploadFailureType.AUTH -> {
-                                //flag before deauthorizing, which clears the token
-                                backupStatusStore.markDropboxDisconnectedUnexpectedly()
-                                sendDropboxAuthFailureNotification(appContext)
-                                DropboxUploader.deauthorizeDropboxAccess(appContext, settings, dispatchers.io)
+            return when (val csvResult = fileExporter.exportToCSV(items, file)) {
+                is CsvFileCreated -> {
+                    //upload to cloud
+                    when (val result = cloudProvider.uploadToCloud(csvResult.file)) {
+                        is UploadError -> {
+                            val failureType = UploadFailureClassifier.classify(result.exception)
+                            backupStatusStore.recordDropboxUploadFailure(failureType)
+                            val willRetry = failureType.isTransient && runAttemptCount < MAX_RETRIES
+                            //interim failures are not reported; only the final outcome of a run is
+                            if (!willRetry) recordUploadFailed(failureType)
+                            when (failureType) {
+                                UploadFailureType.AUTH -> {
+                                    //flag before deauthorizing, which clears the token
+                                    backupStatusStore.markDropboxDisconnectedUnexpectedly()
+                                    sendDropboxAuthFailureNotification(appContext)
+                                    DropboxUploader.deauthorizeDropboxAccess(appContext, settings, dispatchers.io)
+                                }
+                                UploadFailureType.STORAGE_FULL -> sendDropboxTooFullNotification(appContext)
+                                UploadFailureType.NETWORK,
+                                UploadFailureType.TRANSIENT_SERVER,
+                                UploadFailureType.OTHER -> Unit
                             }
-                            UploadFailureType.STORAGE_FULL -> sendDropboxTooFullNotification(appContext)
-                            UploadFailureType.NETWORK,
-                            UploadFailureType.TRANSIENT_SERVER,
-                            UploadFailureType.OTHER -> Unit
-                        }
 
-                        crashReporter.logHandledException(result.exception)
-                        ListenableWorker.Result.failure()
-                    }
-                    is UploadSuccess -> {
-                        backupStatusStore.recordDropboxUploadSuccess()
-                        analytics.recordEvent(DROPBOX_UPLOAD_SUCCEEDED)
-                        ListenableWorker.Result.success()
+                            if (!willRetry) crashReporter.logHandledException(result.exception)
+                            if (willRetry) {
+                                //WorkManager reruns with exponential backoff once the network constraint is met
+                                ListenableWorker.Result.retry()
+                            } else {
+                                ListenableWorker.Result.failure()
+                            }
+                        }
+                        is UploadSuccess -> {
+                            backupStatusStore.recordDropboxUploadSuccess()
+                            analytics.recordEvent(DROPBOX_UPLOAD_SUCCEEDED)
+                            ListenableWorker.Result.success()
+                        }
                     }
                 }
+                is CsvFileError -> {
+                    //a local failure; retrying is the only remedy so surface it like any other failure
+                    backupStatusStore.recordDropboxUploadFailure(UploadFailureType.OTHER)
+                    recordUploadFailed(UploadFailureType.OTHER)
+                    ListenableWorker.Result.failure()
+                }
             }
-            is CsvFileError -> {
-                //a local failure; retrying is the only remedy so surface it like any other failure
-                backupStatusStore.recordDropboxUploadFailure(UploadFailureType.OTHER)
-                recordUploadFailed(UploadFailureType.OTHER)
-                ListenableWorker.Result.failure()
-            }
+        } finally {
+            file.delete()
         }
-
-        //delete temp file
-        file.delete()
-
-        return csvResult
     }
 
     private fun recordUploadFailed(failureType: UploadFailureType) {
@@ -203,10 +220,23 @@ class RealUploader @Inject constructor(
     companion object {
         val BACKUP_NOTIFICATION_ID = 98104
         const val FAILURE_TYPE_KEY = "failureType"
+
+        /** Retries after the first run, so a transient failure is attempted at most 5 times in total. */
+        const val MAX_RETRIES = 4
+
+        /**
+         * Every upload overwrites the same Dropbox file, and cancelling a worker does not stop an
+         * upload already in flight. Holding this from reading the entries to the end of the upload
+         * means a replacement run waits, so an older export can never land after a newer one.
+         */
+        private val uploadMutex = Mutex()
     }
 
 }
 
 interface Uploader {
-    suspend fun uploadEntries(appContext: Context): ListenableWorker.Result
+    /**
+     * @param runAttemptCount how many times WorkManager has already run this work; 0 on the first run
+     */
+    suspend fun uploadEntries(appContext: Context, runAttemptCount: Int = 0): ListenableWorker.Result
 }

@@ -29,11 +29,17 @@ import journal.gratitude.com.gratitudejournal.model.UploadError
 import journal.gratitude.com.gratitudejournal.model.UploadSuccess
 import journal.gratitude.com.gratitudejournal.repository.EntryRepository
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.CloudProvider
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
@@ -254,6 +260,7 @@ class UploaderTest {
     @Test
     fun networkFailureIsRecordedWithoutDisconnecting() = runTest {
         wasAccessTokenCleared = false
+        crashReporter.loggedException = null
         val dispatchers = createDispatchers()
         val cloudProvider = object : CloudProvider {
             override suspend fun uploadToCloud(file: File): CloudUploadResult {
@@ -264,12 +271,62 @@ class UploaderTest {
         val uploader = RealUploader(dispatchers, repo, cloudProvider, crashReporter, settings, store, analytics)
         val actual = uploader.uploadEntries(context)
 
-        assertThat(actual).isEqualTo(ListenableWorker.Result.failure())
+        assertThat(actual).isEqualTo(ListenableWorker.Result.retry())
         assertThat(wasAccessTokenCleared).isFalse()
         assertThat(store.getLastUploadFailure())
             .isEqualTo(UploadFailure(UploadFailureType.NETWORK, 1_000L))
         assertThat(store.wasDropboxDisconnectedUnexpectedly()).isFalse()
-        assertFailedEvent("network")
+        //a retried failure is not reported; only the final outcome of a run is
+        assertThat(analytics.events).containsExactly(ATTEMPTED)
+        assertThat(crashReporter.loggedException).isNull()
+    }
+
+    @Test
+    fun networkFailureAtRetryCapReturnsFailure() = runTest {
+        val cloudProvider = object : CloudProvider {
+            override suspend fun uploadToCloud(file: File): CloudUploadResult =
+                UploadError(NetworkIOException(java.io.IOException("offline")))
+        }
+        val uploader = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+
+        val beforeCap = uploader.uploadEntries(context, RealUploader.MAX_RETRIES - 1)
+        val atCap = uploader.uploadEntries(context, RealUploader.MAX_RETRIES)
+
+        assertThat(beforeCap).isEqualTo(ListenableWorker.Result.retry())
+        assertThat(atCap).isEqualTo(ListenableWorker.Result.failure())
+        //neither call is the first attempt, and only the final one reports the failure
+        assertThat(analytics.events)
+            .containsExactly("dropboxUploadFailed" to mapOf<String, Any>("failureType" to "network"))
+    }
+
+    @Test
+    fun transientServerFailureRetries() = runTest {
+        val cloudProvider = object : CloudProvider {
+            override suspend fun uploadToCloud(file: File): CloudUploadResult =
+                UploadError(com.dropbox.core.ServerException("requestId", "boom"))
+        }
+        val actual = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+            .uploadEntries(context)
+        assertThat(actual).isEqualTo(ListenableWorker.Result.retry())
+        assertThat(crashReporter.loggedException).isNull()
+    }
+
+    @Test
+    fun attemptedEventIsLoggedOnlyOnFirstRun() = runTest {
+        RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+            .uploadEntries(context, 2)
+        assertThat(analytics.events).containsExactly("dropboxUploadSucceeded" to emptyMap<String, Any>())
+    }
+
+    @Test
+    fun otherFailureDoesNotRetry() = runTest {
+        val cloudProvider = object : CloudProvider {
+            override suspend fun uploadToCloud(file: File): CloudUploadResult =
+                UploadError(IllegalStateException("weird"))
+        }
+        val actual = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+            .uploadEntries(context)
+        assertThat(actual).isEqualTo(ListenableWorker.Result.failure())
     }
 
     @Test
@@ -279,8 +336,11 @@ class UploaderTest {
                 UploadError(com.dropbox.core.ServerException("requestId", "boom"))
         }
         RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
-            .uploadEntries(context)
-        assertFailedEvent(UploadFailureType.TRANSIENT_SERVER.code)
+            .uploadEntries(context, RealUploader.MAX_RETRIES)
+        //final attempt of a run: not the first (no attempted event) and no retry left, so it reports
+        assertThat(analytics.events).containsExactly(
+            "dropboxUploadFailed" to mapOf<String, Any>("failureType" to UploadFailureType.TRANSIENT_SERVER.code)
+        )
     }
 
     @Test
@@ -310,6 +370,49 @@ class UploaderTest {
         assertThat(actual).isEqualTo(ListenableWorker.Result.failure())
         assertThat(wasCloudProviderCalled).isFalse()
         assertFailedEvent("other")
+    }
+
+    @Test
+    fun cancelledUploadDeletesTempFile() = runTest {
+        var tempFile: File? = null
+        val cloudProvider = object : CloudProvider {
+            override suspend fun uploadToCloud(file: File): CloudUploadResult {
+                tempFile = file
+                throw CancellationException("replaced")
+            }
+        }
+        val uploader = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+
+        launch { uploader.uploadEntries(context) }.join()
+
+        assertThat(tempFile).isNotNull()
+        assertThat(tempFile!!.exists()).isFalse()
+    }
+
+    @Test
+    fun replacementWaitsForCancelledUploadStillInFlight() = runTest {
+        val firstUploadCanFinish = CompletableDeferred<Unit>()
+        var uploadsStarted = 0
+        val cloudProvider = object : CloudProvider {
+            override suspend fun uploadToCloud(file: File): CloudUploadResult {
+                uploadsStarted++
+                //like the blocking Dropbox call, this carries on after the worker is cancelled
+                if (uploadsStarted == 1) withContext(NonCancellable) { firstUploadCanFinish.await() }
+                return UploadSuccess
+            }
+        }
+        val uploader = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+
+        val first = launch { uploader.uploadEntries(context) }
+        advanceUntilIdle()
+        first.cancel()
+        val replacement = launch { uploader.uploadEntries(context) }
+        advanceUntilIdle()
+        assertThat(uploadsStarted).isEqualTo(1)
+
+        firstUploadCanFinish.complete(Unit)
+        replacement.join()
+        assertThat(uploadsStarted).isEqualTo(2)
     }
 
     private val ATTEMPTED = "dropboxUploadAttempted" to emptyMap<String, Any>()
