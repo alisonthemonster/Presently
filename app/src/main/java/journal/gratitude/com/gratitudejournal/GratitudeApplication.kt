@@ -4,15 +4,44 @@ import android.app.Application
 import com.airbnb.mvrx.Mavericks
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
+import androidx.work.WorkManager
+import journal.gratitude.com.gratitudejournal.logging.CrashReporter
+import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
+import journal.gratitude.com.gratitudejournal.util.backups.BackupWorkRequests
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EarlyEntryPoint
 import dagger.hilt.android.EarlyEntryPoints
 import dagger.hilt.android.HiltAndroidApp
 import dagger.hilt.components.SingletonComponent
 import journal.gratitude.com.gratitudejournal.widget.EntryCountWidgetUpdater
+import javax.inject.Inject
 
 @HiltAndroidApp
-class GratitudeApplication : BaseGratitudeApplication()
+class GratitudeApplication : BaseGratitudeApplication() {
+
+    @Inject lateinit var settings: PresentlySettings
+    @Inject lateinit var crashReporter: CrashReporter
+
+    override fun onCreate() {
+        super.onCreate()
+        refreshBackupSchedule()
+    }
+
+    private fun refreshBackupSchedule() {
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                BackupWorkRequests.refreshPeriodic(WorkManager.getInstance(this@GratitudeApplication), settings)
+            } catch (e: Exception) {
+                //never crash the app over scheduling; the next launch tries again.
+                //reporting is guarded too, since this thread has nobody to catch a second failure
+                runCatching { crashReporter.logHandledException(e) }
+            }
+        }
+    }
+}
 
 open class BaseGratitudeApplication : Application(), Configuration.Provider {
 
