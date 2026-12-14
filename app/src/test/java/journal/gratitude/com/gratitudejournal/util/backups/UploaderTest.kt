@@ -29,8 +29,10 @@ import journal.gratitude.com.gratitudejournal.model.UploadError
 import journal.gratitude.com.gratitudejournal.model.UploadSuccess
 import journal.gratitude.com.gratitudejournal.repository.EntryRepository
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.CloudProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -76,6 +78,9 @@ class UploaderTest {
         override fun searchEntries(query: String): Flow<PagingData<Entry>> =
             fail("Not needed in this test")
     }
+
+    private val noRetry: (UploadFailureType) -> Boolean = { false }
+    private val retryTransient: (UploadFailureType) -> Boolean = { it.isTransient }
 
     private var wasCloudProviderCalled = false
     private var nowMillis = 1_000L
@@ -174,13 +179,13 @@ class UploaderTest {
 
         val uploader = RealUploader(dispatchers, repo, cloudProvider, crashReporter, settings, store, analytics)
 
-        val actual = uploader.uploadEntries(context)
+        val actual = uploader.uploadEntries(context, noRetry)
 
         assertThat(actual).isEqualTo(ListenableWorker.Result.success())
         assertThat(wasCloudProviderCalled).isFalse()
         assertThat(store.getLastDropboxSuccessAt()).isNull()
         assertThat(store.getLastUploadFailure()).isNull()
-        assertThat(analytics.events).containsExactly(ATTEMPTED)
+        assertThat(analytics.events).isEmpty()
     }
 
     @Test
@@ -188,14 +193,14 @@ class UploaderTest {
         wasCloudProviderCalled = false
         val dispatchers = createDispatchers()
         val uploader = RealUploader(dispatchers, repo, cloudProvider, crashReporter, settings, store, analytics)
-        val actual = uploader.uploadEntries(context)
+        val actual = uploader.uploadEntries(context, noRetry)
 
         assertThat(actual).isEqualTo(ListenableWorker.Result.success())
         assertThat(wasCloudProviderCalled).isTrue()
         assertThat(store.getLastDropboxSuccessAt()).isEqualTo(1_000L)
         assertThat(store.getLastUploadFailure()).isNull()
         assertThat(store.getDropboxEnabledAt()).isEqualTo(1_000L)
-        assertThat(analytics.events).containsExactly(ATTEMPTED, "dropboxUploadSucceeded" to emptyMap<String, Any>())
+        assertThat(analytics.events).containsExactly("dropboxUploadSucceeded" to emptyMap<String, Any>())
     }
 
     @Test
@@ -211,7 +216,7 @@ class UploaderTest {
         }
 
         val uploader = RealUploader(dispatchers, repo, cloudProvider, crashReporter, settings, store, analytics)
-        val actual = uploader.uploadEntries(context)
+        val actual = uploader.uploadEntries(context, noRetry)
 
         assertThat(actual).isEqualTo(ListenableWorker.Result.failure())
         assertThat(wasAccessTokenCleared).isTrue()
@@ -240,7 +245,7 @@ class UploaderTest {
         }
 
         val uploader = RealUploader(dispatchers, repo, cloudProvider, crashReporter, settings, store, analytics)
-        val actual = uploader.uploadEntries(context)
+        val actual = uploader.uploadEntries(context, noRetry)
 
         assertThat(actual).isEqualTo(ListenableWorker.Result.failure())
         assertThat(wasAccessTokenCleared).isFalse()
@@ -254,6 +259,7 @@ class UploaderTest {
     @Test
     fun networkFailureIsRecordedWithoutDisconnecting() = runTest {
         wasAccessTokenCleared = false
+        crashReporter.loggedException = null
         val dispatchers = createDispatchers()
         val cloudProvider = object : CloudProvider {
             override suspend fun uploadToCloud(file: File): CloudUploadResult {
@@ -262,14 +268,39 @@ class UploaderTest {
         }
 
         val uploader = RealUploader(dispatchers, repo, cloudProvider, crashReporter, settings, store, analytics)
-        val actual = uploader.uploadEntries(context)
+        val actual = uploader.uploadEntries(context, retryTransient)
 
-        assertThat(actual).isEqualTo(ListenableWorker.Result.failure())
+        assertThat(actual).isEqualTo(ListenableWorker.Result.retry())
         assertThat(wasAccessTokenCleared).isFalse()
         assertThat(store.getLastUploadFailure())
             .isEqualTo(UploadFailure(UploadFailureType.NETWORK, 1_000L))
         assertThat(store.wasDropboxDisconnectedUnexpectedly()).isFalse()
-        assertFailedEvent("network")
+        //a retried failure is not reported; only the final outcome of a run is
+        assertThat(analytics.events).isEmpty()
+        assertThat(crashReporter.loggedException).isNull()
+    }
+
+    @Test
+    fun transientServerFailureRetries() = runTest {
+        val cloudProvider = object : CloudProvider {
+            override suspend fun uploadToCloud(file: File): CloudUploadResult =
+                UploadError(com.dropbox.core.ServerException("requestId", "boom"))
+        }
+        val actual = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+            .uploadEntries(context, retryTransient)
+        assertThat(actual).isEqualTo(ListenableWorker.Result.retry())
+        assertThat(crashReporter.loggedException).isNull()
+    }
+
+    @Test
+    fun otherFailureDoesNotRetry() = runTest {
+        val cloudProvider = object : CloudProvider {
+            override suspend fun uploadToCloud(file: File): CloudUploadResult =
+                UploadError(IllegalStateException("weird"))
+        }
+        val actual = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+            .uploadEntries(context, noRetry)
+        assertThat(actual).isEqualTo(ListenableWorker.Result.failure())
     }
 
     @Test
@@ -279,8 +310,10 @@ class UploaderTest {
                 UploadError(com.dropbox.core.ServerException("requestId", "boom"))
         }
         RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
-            .uploadEntries(context)
-        assertFailedEvent(UploadFailureType.TRANSIENT_SERVER.code)
+            .uploadEntries(context, noRetry)
+        assertThat(analytics.events).containsExactly(
+            "dropboxUploadFailed" to mapOf<String, Any>("failureType" to UploadFailureType.TRANSIENT_SERVER.code)
+        )
     }
 
     @Test
@@ -290,7 +323,7 @@ class UploaderTest {
                 UploadError(IllegalStateException("weird"))
         }
         RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
-            .uploadEntries(context)
+            .uploadEntries(context, noRetry)
         assertFailedEvent("other")
     }
 
@@ -305,18 +338,33 @@ class UploaderTest {
             override suspend fun getEntries(): List<Entry> = listOf(brokenEntry)
         }
         val actual = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
-            .uploadEntries(context)
+            .uploadEntries(context, noRetry)
 
         assertThat(actual).isEqualTo(ListenableWorker.Result.failure())
         assertThat(wasCloudProviderCalled).isFalse()
         assertFailedEvent("other")
     }
 
-    private val ATTEMPTED = "dropboxUploadAttempted" to emptyMap<String, Any>()
+    @Test
+    fun cancelledUploadDeletesTempFile() = runTest {
+        var tempFile: File? = null
+        val cloudProvider = object : CloudProvider {
+            override suspend fun uploadToCloud(file: File): CloudUploadResult {
+                tempFile = file
+                throw CancellationException("replaced")
+            }
+        }
+        val uploader = RealUploader(createDispatchers(), repo, cloudProvider, crashReporter, settings, store, analytics)
+
+        launch { uploader.uploadEntries(context, noRetry) }.join()
+
+        assertThat(tempFile).isNotNull()
+        assertThat(tempFile!!.exists()).isFalse()
+    }
 
     private fun assertFailedEvent(code: String) {
         assertThat(analytics.events)
-            .containsExactly(ATTEMPTED, "dropboxUploadFailed" to mapOf<String, Any>("failureType" to code))
+            .containsExactly("dropboxUploadFailed" to mapOf<String, Any>("failureType" to code))
     }
 
     @Test
@@ -332,7 +380,7 @@ class UploaderTest {
         }
 
         RealUploader(dispatchers, repo, cloudProvider, crashReporter, settings, store, analytics)
-            .uploadEntries(context)
+            .uploadEntries(context, noRetry)
 
         assertThat(store.getLastUploadFailure())
             .isEqualTo(UploadFailure(UploadFailureType.STORAGE_FULL, 500L))
@@ -346,7 +394,7 @@ class UploaderTest {
         val dispatchers = createDispatchers()
 
         RealUploader(dispatchers, repo, cloudProvider, crashReporter, settings, store, analytics)
-            .uploadEntries(context)
+            .uploadEntries(context, noRetry)
 
         assertThat(store.getDropboxEnabledAt()).isEqualTo(123L)
     }

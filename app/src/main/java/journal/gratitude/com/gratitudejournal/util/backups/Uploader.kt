@@ -40,12 +40,12 @@ class RealUploader @Inject constructor(
     private val backupStatusStore: BackupStatusStore,
     private val analytics: AnalyticsLogger
 ) : Uploader {
-    override suspend fun uploadEntries(appContext: Context): ListenableWorker.Result {
+    override suspend fun uploadEntries(
+        appContext: Context,
+        shouldRetry: (UploadFailureType) -> Boolean
+    ): ListenableWorker.Result {
         //users connected before backup status existed get a baseline on their first run
         backupStatusStore.seedDropboxBaselineIfMissing()
-
-        //lets analytics tell "never ran" apart from "ran and failed"; also fires for an empty journal
-        analytics.recordEvent(DROPBOX_UPLOAD_ATTEMPTED)
 
         //get items
         val items = repository.getEntries()
@@ -64,52 +64,62 @@ class RealUploader @Inject constructor(
             )
         }
 
-        //create csv
-        val fileExporter = FileExporter(FileWriter(file), dispatchers)
+        //finally, so a cancelled or failed run does not leave a copy of the journal in the cache
+        try {
+            //create csv
+            val fileExporter = FileExporter(FileWriter(file), dispatchers)
 
-        val csvResult = when (val csvResult = fileExporter.exportToCSV(items, file)) {
-            is CsvFileCreated -> {
-                //upload to cloud
-                when (val result = cloudProvider.uploadToCloud(csvResult.file)) {
-                    is UploadError -> {
-                        val failureType = UploadFailureClassifier.classify(result.exception)
-                        backupStatusStore.recordDropboxUploadFailure(failureType)
-                        recordUploadFailed(failureType)
-                        when (failureType) {
-                            UploadFailureType.AUTH -> {
-                                //flag before deauthorizing, which clears the token
-                                backupStatusStore.markDropboxDisconnectedUnexpectedly()
-                                sendDropboxAuthFailureNotification(appContext)
-                                DropboxUploader.deauthorizeDropboxAccess(appContext, settings, dispatchers.io)
-                            }
-                            UploadFailureType.STORAGE_FULL -> sendDropboxTooFullNotification(appContext)
-                            UploadFailureType.NETWORK,
-                            UploadFailureType.TRANSIENT_SERVER,
-                            UploadFailureType.OTHER -> Unit
+            return when (val csvResult = fileExporter.exportToCSV(items, file)) {
+                is CsvFileCreated -> {
+                    //upload to cloud
+                    when (val result = cloudProvider.uploadToCloud(csvResult.file)) {
+                        is UploadError -> handleUploadError(appContext, result.exception, shouldRetry)
+                        is UploadSuccess -> {
+                            backupStatusStore.recordDropboxUploadSuccess()
+                            analytics.recordEvent(DROPBOX_UPLOAD_SUCCEEDED)
+                            ListenableWorker.Result.success()
                         }
-
-                        crashReporter.logHandledException(result.exception)
-                        ListenableWorker.Result.failure()
-                    }
-                    is UploadSuccess -> {
-                        backupStatusStore.recordDropboxUploadSuccess()
-                        analytics.recordEvent(DROPBOX_UPLOAD_SUCCEEDED)
-                        ListenableWorker.Result.success()
                     }
                 }
+                is CsvFileError -> {
+                    //a local failure; retrying is the only remedy so surface it like any other failure
+                    backupStatusStore.recordDropboxUploadFailure(UploadFailureType.OTHER)
+                    recordUploadFailed(UploadFailureType.OTHER)
+                    ListenableWorker.Result.failure()
+                }
             }
-            is CsvFileError -> {
-                //a local failure; retrying is the only remedy so surface it like any other failure
-                backupStatusStore.recordDropboxUploadFailure(UploadFailureType.OTHER)
-                recordUploadFailed(UploadFailureType.OTHER)
-                ListenableWorker.Result.failure()
+        } finally {
+            file.delete()
+        }
+    }
+
+    private suspend fun handleUploadError(
+        appContext: Context,
+        exception: Exception,
+        shouldRetry: (UploadFailureType) -> Boolean
+    ): ListenableWorker.Result {
+        val failureType = UploadFailureClassifier.classify(exception)
+        backupStatusStore.recordDropboxUploadFailure(failureType)
+        val willRetry = shouldRetry(failureType)
+        //interim failures are not reported; only the final outcome of a run is
+        if (!willRetry) recordUploadFailed(failureType)
+        when (failureType) {
+            UploadFailureType.AUTH -> {
+                //flag before deauthorizing, which clears the token
+                backupStatusStore.markDropboxDisconnectedUnexpectedly()
+                sendDropboxAuthFailureNotification(appContext)
+                DropboxUploader.deauthorizeDropboxAccess(appContext, settings, dispatchers.io)
             }
+            UploadFailureType.STORAGE_FULL -> sendDropboxTooFullNotification(appContext)
+            UploadFailureType.NETWORK,
+            UploadFailureType.TRANSIENT_SERVER,
+            UploadFailureType.OTHER -> Unit
         }
 
-        //delete temp file
-        file.delete()
+        if (willRetry) return ListenableWorker.Result.retry()
 
-        return csvResult
+        crashReporter.logHandledException(exception)
+        return ListenableWorker.Result.failure()
     }
 
     private fun recordUploadFailed(failureType: UploadFailureType) {
@@ -208,5 +218,12 @@ class RealUploader @Inject constructor(
 }
 
 interface Uploader {
-    suspend fun uploadEntries(appContext: Context): ListenableWorker.Result
+    /**
+     * @param shouldRetry asked after a failed upload; when true the result is a retry and the
+     * failure is not reported as final
+     */
+    suspend fun uploadEntries(
+        appContext: Context,
+        shouldRetry: (UploadFailureType) -> Boolean
+    ): ListenableWorker.Result
 }

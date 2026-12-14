@@ -5,6 +5,7 @@ import androidx.work.WorkManager
 import com.dropbox.core.DbxException
 import com.dropbox.core.DbxRequestConfig
 import com.dropbox.core.android.Auth
+import com.dropbox.core.oauth.DbxCredential
 import com.dropbox.core.v2.DbxClientV2
 import com.dropbox.core.v2.files.WriteMode
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
@@ -62,20 +63,25 @@ class DropboxUploader(val context: Context, val settings: PresentlySettings):
         suspend fun deauthorizeDropboxAccess(
             context: Context,
             settings: PresentlySettings,
-            dispatcher: CoroutineDispatcher = Dispatchers.IO
+            dispatcher: CoroutineDispatcher = Dispatchers.IO,
+            revokeToken: (DbxCredential) -> Unit = ::revokeOnDropbox
         ) {
             withContext(dispatcher) {
                 val accessToken = settings.getAccessToken()
                 if (accessToken != null) {
-                    val requestConfig = DbxRequestConfig.newBuilder("PresentlyAndroid")
-                        .build()
-                    val client = DbxClientV2(requestConfig, accessToken)
-                    client.auth().tokenRevoke()
+                    //best effort: offline or an already invalid token must not block disconnecting
+                    runCatching { revokeToken(accessToken) }
                 }
 
                 settings.clearAccessToken()
                 WorkManager.getInstance(context).cancelAllWorkByTag(PRESENTLY_BACKUP)
             }
+        }
+
+        private fun revokeOnDropbox(accessToken: DbxCredential) {
+            val requestConfig = DbxRequestConfig.newBuilder("PresentlyAndroid")
+                .build()
+            DbxClientV2(requestConfig, accessToken).auth().tokenRevoke()
         }
 
         const val PRESENTLY_BACKUP = "PRESENTLY_BACKUP"

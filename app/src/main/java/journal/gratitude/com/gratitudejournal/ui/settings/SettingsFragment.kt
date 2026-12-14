@@ -25,8 +25,6 @@ import androidx.core.view.updatePadding
 import androidx.fragment.app.DialogFragment
 import androidx.lifecycle.lifecycleScope
 import androidx.preference.*
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import com.dropbox.core.android.Auth
 import com.dropbox.core.android.AuthActivity
@@ -46,7 +44,7 @@ import journal.gratitude.com.gratitudejournal.model.*
 import journal.gratitude.com.gratitudejournal.util.backups.LocalExporter.convertCsvToEntries
 import journal.gratitude.com.gratitudejournal.util.backups.LocalExporter.exportEntriesToCsvFile
 import journal.gratitude.com.gratitudejournal.util.backups.RealCsvParser
-import journal.gratitude.com.gratitudejournal.util.backups.UploadToCloudWorker
+import journal.gratitude.com.gratitudejournal.util.backups.BackupWorkRequests
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.DropboxUploader
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.DropboxUploader.Companion.PRESENTLY_BACKUP
 import journal.gratitude.com.gratitudejournal.util.AppLocaleManager
@@ -69,7 +67,6 @@ import java.io.InputStream
 import java.nio.charset.Charset
 import java.time.LocalDateTime
 import java.util.*
-import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import androidx.core.net.toUri
 
@@ -460,31 +457,9 @@ class SettingsFragment : PreferenceFragmentCompat(),
     }
 
     private fun createDropboxUploaderWorker(cadence: BackupCadence) {
-        WorkManager.getInstance(requireContext()).cancelAllWorkByTag(PRESENTLY_BACKUP)
-
-        when (cadence) {
-            BackupCadence.DAILY -> {
-                val uploadWorkRequest =
-                    PeriodicWorkRequestBuilder<UploadToCloudWorker>(1, TimeUnit.DAYS)
-                        .addTag(PRESENTLY_BACKUP)
-                        .build()
-                WorkManager.getInstance(requireContext()).enqueue(uploadWorkRequest)
-            }
-            BackupCadence.WEEKLY -> {
-                val uploadWorkRequest =
-                    PeriodicWorkRequestBuilder<UploadToCloudWorker>(7, TimeUnit.DAYS)
-                        .addTag(PRESENTLY_BACKUP)
-                        .build()
-                WorkManager.getInstance(requireContext()).enqueue(uploadWorkRequest)
-            }
-            BackupCadence.EVERY_CHANGE -> {
-                //every change so do an upload now
-                val uploadWorkRequest = OneTimeWorkRequestBuilder<UploadToCloudWorker>()
-                    .addTag(PRESENTLY_BACKUP)
-                    .build()
-                WorkManager.getInstance(requireContext()).enqueue(uploadWorkRequest)
-            }
-        }
+        val workManager = WorkManager.getInstance(requireContext())
+        workManager.cancelAllWorkByTag(PRESENTLY_BACKUP)
+        BackupWorkRequests.schedule(workManager, cadence)
     }
 
     private fun cancelDropboxFailureNotifications() {
