@@ -5,7 +5,6 @@ import com.airbnb.mvrx.Mavericks
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import androidx.work.WorkManager
-import dagger.Lazy
 import journal.gratitude.com.gratitudejournal.logging.CrashReporter
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
 import journal.gratitude.com.gratitudejournal.util.backups.BackupWorkRequests
@@ -22,9 +21,8 @@ import javax.inject.Inject
 @HiltAndroidApp
 class GratitudeApplication : BaseGratitudeApplication() {
 
-    //lazy so that app start does not eagerly build Firebase, which unit tests do not have
-    @Inject lateinit var settings: Lazy<PresentlySettings>
-    @Inject lateinit var crashReporter: Lazy<CrashReporter>
+    @Inject lateinit var settings: PresentlySettings
+    @Inject lateinit var crashReporter: CrashReporter
 
     override fun onCreate() {
         super.onCreate()
@@ -34,11 +32,11 @@ class GratitudeApplication : BaseGratitudeApplication() {
     private fun refreshBackupSchedule() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                BackupWorkRequests.refreshPeriodic(WorkManager.getInstance(this@GratitudeApplication), settings.get())
+                BackupWorkRequests.refreshPeriodic(WorkManager.getInstance(this@GratitudeApplication), settings)
             } catch (e: Exception) {
                 //never crash the app over scheduling; the next launch tries again.
                 //reporting is guarded too, since this thread has nobody to catch a second failure
-                runCatching { crashReporter.get().logHandledException(e) }
+                runCatching { crashReporter.logHandledException(e) }
             }
         }
     }
