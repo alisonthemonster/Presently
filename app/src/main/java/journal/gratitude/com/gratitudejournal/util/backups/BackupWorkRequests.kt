@@ -12,6 +12,7 @@ import androidx.work.WorkManager
 import journal.gratitude.com.gratitudejournal.settings.BackupCadence
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.DropboxUploader.Companion.PRESENTLY_BACKUP
+import kotlinx.coroutines.flow.first
 import java.util.concurrent.TimeUnit
 
 /**
@@ -54,15 +55,13 @@ object BackupWorkRequests {
     /**
      * Run at app start. WorkManager persists a request's constraints and backoff, so periodic work
      * queued by an older version keeps its old settings until it is re-enqueued.
-     *
-     * Blocks on WorkManager's database; call off the main thread.
      */
-    fun refreshPeriodic(workManager: WorkManager, settings: PresentlySettings) {
+    suspend fun refreshPeriodic(workManager: WorkManager, settings: PresentlySettings) {
         if (settings.getAccessToken() == null) return
         val cadence = settings.getAutomaticBackupCadence()
         if (cadence == BackupCadence.EVERY_CHANGE) return
 
-        val hasUniqueWork = workManager.getWorkInfosForUniqueWork(PERIODIC_WORK_NAME).get()
+        val hasUniqueWork = workManager.getWorkInfosForUniqueWorkFlow(PERIODIC_WORK_NAME).first()
             .any { !it.state.isFinished }
         //older versions enqueued under the tag only, which UPDATE cannot find
         if (!hasUniqueWork) workManager.cancelAllWorkByTag(PRESENTLY_BACKUP)

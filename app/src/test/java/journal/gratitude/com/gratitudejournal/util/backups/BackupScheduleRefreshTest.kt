@@ -13,6 +13,7 @@ import com.google.common.truth.Truth.assertThat
 import journal.gratitude.com.gratitudejournal.settings.BackupCadence
 import journal.gratitude.com.gratitudejournal.settings.PresentlySettings
 import journal.gratitude.com.gratitudejournal.util.backups.dropbox.DropboxUploader.Companion.PRESENTLY_BACKUP
+import kotlinx.coroutines.runBlocking
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -53,7 +54,7 @@ class BackupScheduleRefreshTest {
     fun legacyWorkIsReplacedWithConstrainedWork() {
         val legacy = enqueueLegacyWork()
 
-        BackupWorkRequests.refreshPeriodic(workManager, settings())
+        runBlocking { BackupWorkRequests.refreshPeriodic(workManager, settings()) }
 
         val work = liveBackupWork().single()
         assertThat(work.id).isNotEqualTo(legacy.id)
@@ -62,17 +63,17 @@ class BackupScheduleRefreshTest {
 
     @Test
     fun laterLaunchesKeepTheSameWork() {
-        BackupWorkRequests.refreshPeriodic(workManager, settings())
+        runBlocking { BackupWorkRequests.refreshPeriodic(workManager, settings()) }
         val first = liveBackupWork().single().id
 
-        BackupWorkRequests.refreshPeriodic(workManager, settings())
+        runBlocking { BackupWorkRequests.refreshPeriodic(workManager, settings()) }
 
         assertThat(liveBackupWork().single().id).isEqualTo(first)
     }
 
     @Test
     fun disconnectedUsersGetNoWork() {
-        BackupWorkRequests.refreshPeriodic(workManager, settings(connected = false))
+        runBlocking { BackupWorkRequests.refreshPeriodic(workManager, settings(connected = false)) }
 
         assertThat(liveBackupWork()).isEmpty()
     }
